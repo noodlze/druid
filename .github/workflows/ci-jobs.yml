@@ -22,6 +22,14 @@ on:
         description: Run every Maven consumer regardless of the changed files or trigger.
         type: boolean
         default: false
+      key_prefix:
+        description: EXPERIMENT. Prefix for job keys, so a second pass gets distinct artifacts.
+        type: string
+        default: ''
+      measure_only:
+        description: EXPERIMENT. Run only one shard of each test family.
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -73,8 +81,9 @@ jobs:
       script: .github/scripts/run_unit-tests -Dtest=!QTest,'${{ matrix.pattern }}' -Dmaven.test.failure.ignore=true
       artifact_prefix: "unit-test-reports-jdk${{ matrix.jdk }}"
       jdk: ${{ matrix.jdk }}
-      key: "unit-tests-jdk${{ matrix.jdk }}-[${{ matrix.pattern }}]"
-      execute: ${{ matrix.jdk == '25' || github.event_name == 'push' || contains(github.event.pull_request.labels.*.name, 'test-jdk21') }}
+      key: "${{ inputs.key_prefix }}unit-tests-jdk${{ matrix.jdk }}-[${{ matrix.pattern }}]"
+      maven_delta_family: unit-tests
+      execute: ${{ (matrix.jdk == '25' || github.event_name == 'push' || contains(github.event.pull_request.labels.*.name, 'test-jdk21')) && (!inputs.measure_only || matrix.pattern == 'C*') }}
 
   coverage-jacoco:
     needs: [unit-tests, quidem-tests]
@@ -84,7 +93,8 @@ jobs:
       script: GITHUB_BASE_REF="${GITHUB_BASE_REF:-master}" .github/scripts/create-jacoco-coverage-report.sh
       artifact_prefix: "coverage-jacoco-logs"
       artifacts_to_download: "unit-test-reports-jdk25*"
-      key: "coverage-jacoco"
+      key: "${{ inputs.key_prefix }}coverage-jacoco"
+      maven_delta_family: coverage-jacoco
 
   quidem-tests:
     name: ${{ matrix.name }}
@@ -106,7 +116,9 @@ jobs:
     uses: ./.github/workflows/worker.yml
     with:
       script: .github/scripts/run_unit-tests ${{ matrix.args }} -Dmaven.test.failure.ignore=true
-      key: ${{ matrix.name }}
+      key: "${{ inputs.key_prefix }}${{ matrix.name }}"
+      maven_delta_family: quidem-tests
+      execute: ${{ !inputs.measure_only || matrix.name == 'quidem-tests-[0/4]' }}
       artifact_prefix: "unit-test-reports-jdk25"
 
   failed-tests:
@@ -144,7 +156,8 @@ jobs:
     uses: ./.github/workflows/worker.yml
     with:
       script: .github/scripts/static-checks-maven.sh
-      key: "static-checks-maven"
+      key: "${{ inputs.key_prefix }}static-checks-maven"
+      save_maven_cache: true
       artifact_prefix: "static-checks-maven-logs"
 
   strict-compilation:
@@ -153,13 +166,16 @@ jobs:
     uses: ./.github/workflows/worker.yml
     with:
       script: .github/scripts/strict-compilation.sh
-      key: "strict-compilation"
+      key: "${{ inputs.key_prefix }}strict-compilation"
+      maven_delta_family: strict-compilation
       artifact_prefix: "strict-compilation-logs"
 
   docker-tests:
     needs: [changes, web-checks]
     if: ${{ !cancelled() && needs.changes.result == 'success' && (needs.changes.outputs.java == 'true' || inputs.run_all_consumers) }}
     uses: ./.github/workflows/docker-tests.yml
+    with:
+      key_prefix: ${{ inputs.key_prefix }}
 
   packaging-check:
     name: "packaging-check-jdk${{ matrix.jdk }}"
@@ -173,7 +189,8 @@ jobs:
     with:
       script: .github/scripts/packaging-check.sh
       jdk: ${{ matrix.jdk }}
-      key: "packaging-check-jdk${{ matrix.jdk }}"
+      key: "${{ inputs.key_prefix }}packaging-check-jdk${{ matrix.jdk }}"
+      maven_delta_family: packaging-check
       artifact_prefix: "packaging-check-logs"
 
   web-checks:
@@ -182,7 +199,8 @@ jobs:
     uses: ./.github/workflows/worker.yml
     with:
       script: .github/scripts/web-checks.sh
-      key: "web-checks"
+      key: "${{ inputs.key_prefix }}web-checks"
+      maven_delta_family: web-checks
       artifact_prefix: "web-checks-logs"
       # Ran in about 18 minutes when #20872 was filed: fail a hang with logs before the runner is lost
       timeout_minutes: 45

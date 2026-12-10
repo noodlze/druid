@@ -56,9 +56,10 @@ on:
       skip_script_on_maven_cache_hit:
         type: boolean
         default: false
-      require_maven_cache:
-        type: boolean
-        default: true
+      maven_delta_family:
+        type: string
+        default: ''
+        description: 'EXPERIMENT: restore and save a per-family cache of files missing from the base cache.'
 
 env:
   SEGMENT_DOWNLOAD_TIMEOUT_MINS: 5
@@ -94,26 +95,34 @@ jobs:
           # EXPERIMENT: log Maven transfers (setup-java otherwise adds -ntp)
           show-download-progress: true
 
-      - name: 💾 .m2 restore
+      - name: 💾 .m2 base restore
         id: m2-cache
         uses: actions/cache/restore@v6
         with:
           path: |
             ~/.m2/repository
             ~/.m2/wrapper
-          key: maven-full-producer-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('**/pom.xml', '.mvn/wrapper/maven-wrapper.properties', '.mvn/extensions.xml', '.github/scripts/static-checks-maven.sh', '.github/scripts/web-checks.sh') }}
-          fail-on-cache-miss: ${{ inputs.require_maven_cache }}
+          key: maven-base-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('**/pom.xml', '.mvn/wrapper/maven-wrapper.properties', '.mvn/extensions.xml') }}
 
-      - name: Require exact full-producer cache
-        if: ${{ inputs.require_maven_cache && steps.m2-cache.outputs.cache-hit != 'true' }}
+      - name: 💾 .m2 delta restore
+        id: m2-delta
+        if: ${{ inputs.maven_delta_family != '' && steps.m2-cache.outputs.cache-hit == 'true' }}
+        uses: actions/cache/restore@v6
+        with:
+          path: ~/.m2-delta
+          key: maven-delta-${{ inputs.maven_delta_family }}-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('**/pom.xml', '.mvn/wrapper/maven-wrapper.properties', '.mvn/extensions.xml') }}
+
+      - name: 🧩 .m2 delta apply
+        if: ${{ steps.m2-delta.outputs.cache-hit == 'true' }}
         run: |
-          echo "Expected the exact full-producer Maven cache key; got a partial or missing cache."
-          exit 1
+          cp -a ~/.m2-delta/repository/. ~/.m2/repository/
+          echo "Applied $(wc -l < ~/.m2-delta/files.txt) delta files"
 
       - name: 📸 .m2 snapshot
         id: maven-snapshot
         run: |
-          ./.github/scripts/dir_manifest ~/.m2/repository target/ci-debug/m2-before.txt
+          # Downloaded artifacts can contain other jobs' target/ci-debug, so keep this outside the workspace.
+          ./.github/scripts/dir_manifest ~/.m2/repository "$RUNNER_TEMP/m2-before.txt"
           touch "$RUNNER_TEMP/m2-marker"
 
       - name: 📦 fetch artifacts
@@ -131,6 +140,7 @@ jobs:
           ./.github/scripts/collect_jvm_diagnostics &
 
       - name: '⚡ Run ${{ inputs.key }}'
+        id: run-script
         if: ${{ !inputs.skip_script_on_maven_cache_hit || steps.m2-cache.outputs.cache-hit != 'true' }}
         shell: bash
         run: ${{ inputs.script }}
@@ -152,7 +162,10 @@ jobs:
 
       - name: 📊 .m2 diff ← build
         if: ${{ always() }}
-        run: ./.github/scripts/dir_manifest -a "$RUNNER_TEMP/m2-marker" ~/.m2/repository target/ci-debug/m2-build.txt target/ci-debug/m2-before.txt
+        run: |
+          mkdir -p target/ci-debug
+          cp "$RUNNER_TEMP/m2-before.txt" target/ci-debug/m2-before.txt
+          ./.github/scripts/dir_manifest -a "$RUNNER_TEMP/m2-marker" ~/.m2/repository target/ci-debug/m2-build.txt target/ci-debug/m2-before.txt
 
       - name: 🗑️ .m2 purge org/apache/druid
         if: ${{ always() }}
@@ -176,6 +189,26 @@ jobs:
             ~/.m2/repository
             ~/.m2/wrapper
           key: ${{ steps.m2-cache.outputs.cache-primary-key }}
+
+      # Only files this job added on top of the base cache; Druid's own artifacts are purged above.
+      - name: 🧩 .m2 delta collect
+        id: m2-delta-collect
+        if: ${{ !cancelled() && inputs.maven_delta_family != '' && steps.m2-cache.outputs.cache-hit == 'true' && steps.m2-delta.outputs.cache-hit != 'true' && steps.run-script.outcome == 'success' }}
+        run: |
+          mkdir -p ~/.m2-delta/repository
+          cd ~/.m2/repository
+          find . -type f -newer "$RUNNER_TEMP/m2-marker" ! -name '*.lastUpdated' ! -path './org/apache/druid/*' | sort > ~/.m2-delta/files.txt
+          if [ -s ~/.m2-delta/files.txt ]; then
+            xargs -d '\n' cp -a --parents -t ~/.m2-delta/repository < ~/.m2-delta/files.txt
+          fi
+          echo "Collected $(wc -l < ~/.m2-delta/files.txt) files, $(du -sh ~/.m2-delta | cut -f1)"
+
+      - name: 💾 .m2 delta save
+        if: ${{ !cancelled() && steps.m2-delta-collect.outcome == 'success' }}
+        uses: actions/cache/save@v6
+        with:
+          path: ~/.m2-delta
+          key: maven-delta-${{ inputs.maven_delta_family }}-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('**/pom.xml', '.mvn/wrapper/maven-wrapper.properties', '.mvn/extensions.xml') }}
 
       - name: 📤 upload artifact
         uses: actions/upload-artifact@v7

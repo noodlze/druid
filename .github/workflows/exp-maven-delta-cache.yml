@@ -1,0 +1,48 @@
+# Temporary experiment for apache/druid#20436. Do not merge.
+# Shared base cache (saved by static-checks only) plus a small per-family delta cache
+# holding the files each job family adds on top of the base.
+# Seed pass: saves base and deltas. Measure pass: every family restores base + delta.
+name: "EXP Maven base + delta cache"
+
+on:
+  push:
+    branches:
+      - exp/maven-delta-cache
+    paths:
+      - .github/exp-maven-delta-cache.trigger
+
+permissions:
+  contents: read
+
+jobs:
+  seed:
+    permissions:
+      contents: read
+      pull-requests: read
+    uses: ./.github/workflows/ci-jobs.yml
+    with:
+      run_all_consumers: true
+
+  measure:
+    needs: seed
+    if: ${{ !cancelled() }}
+    permissions:
+      contents: read
+      pull-requests: read
+    uses: ./.github/workflows/ci-jobs.yml
+    with:
+      run_all_consumers: true
+      key_prefix: measure-
+      measure_only: true
+
+  summarize:
+    needs: [seed, measure]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          path: target/all-ci-artifacts
+      - name: Summarize Maven downloads
+        run: python3 .github/scripts/maven-cache-consumer-report.py target/all-ci-artifacts >> "$GITHUB_STEP_SUMMARY"

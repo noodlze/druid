@@ -16,6 +16,11 @@
 name: "Docker Tests using Distribution Image"
 on:
   workflow_call:
+    inputs:
+      key_prefix:
+        description: EXPERIMENT. Prefix for the footprint key and artifact name.
+        type: string
+        default: ''
 
 permissions:
   contents: read
@@ -37,20 +42,26 @@ jobs:
           distribution: 'zulu'
           java-version: 25
           show-download-progress: true
-      - name: Restore full-producer Maven cache
+      - name: Restore base Maven cache
         id: maven-cache
         uses: actions/cache/restore@v6
         with:
           path: |
             ~/.m2/repository
             ~/.m2/wrapper
-          key: maven-full-producer-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('**/pom.xml', '.mvn/wrapper/maven-wrapper.properties', '.mvn/extensions.xml', '.github/scripts/static-checks-maven.sh', '.github/scripts/web-checks.sh') }}
-          fail-on-cache-miss: true
-      - name: Require exact full-producer Maven cache
-        if: ${{ steps.maven-cache.outputs.cache-hit != 'true' }}
+          key: maven-base-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('**/pom.xml', '.mvn/wrapper/maven-wrapper.properties', '.mvn/extensions.xml') }}
+      - name: Restore Maven delta cache
+        id: maven-delta
+        if: ${{ steps.maven-cache.outputs.cache-hit == 'true' }}
+        uses: actions/cache/restore@v6
+        with:
+          path: ~/.m2-delta
+          key: maven-delta-docker-tests-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('**/pom.xml', '.mvn/wrapper/maven-wrapper.properties', '.mvn/extensions.xml') }}
+      - name: Apply Maven delta cache
+        if: ${{ steps.maven-delta.outputs.cache-hit == 'true' }}
         run: |
-          echo "Expected the exact full-producer Maven cache key; got a partial or missing cache."
-          exit 1
+          cp -a ~/.m2-delta/repository/. ~/.m2/repository/
+          echo "Applied $(wc -l < ~/.m2-delta/files.txt) delta files"
       - name: Snapshot Maven repository
         id: maven-snapshot
         run: |
@@ -86,20 +97,40 @@ jobs:
         if: ${{ !cancelled() && steps.maven-snapshot.outcome == 'success' }}
         env:
           RESULT: ${{ job.status }}
+          KEY_PREFIX: ${{ inputs.key_prefix }}
         run: |
           mkdir -p target/ci-debug
           cp "$RUNNER_TEMP/m2-before.txt" target/ci-debug/m2-before.txt
           ./.github/scripts/dir_manifest -a "$RUNNER_TEMP/m2-marker" ~/.m2/repository target/ci-debug/m2-build.txt target/ci-debug/m2-before.txt
           ./.github/scripts/dir_manifest ~/.m2/repository target/ci-debug/m2-after.txt target/ci-debug/m2-before.txt
-          printf 'docker-tests\n%s\n' "$RESULT" > target/ci-debug/job.txt
+          printf '%sdocker-tests\n%s\n' "$KEY_PREFIX" "$RESULT" > target/ci-debug/job.txt
 
       - name: Upload Maven footprint
         if: ${{ !cancelled() && steps.maven-snapshot.outcome == 'success' }}
         uses: actions/upload-artifact@v7
         with:
-          name: docker-tests-maven-footprint
+          name: ${{ inputs.key_prefix }}docker-tests-maven-footprint
           path: target/ci-debug/**
           if-no-files-found: error
+
+      - name: Collect Maven delta cache
+        id: maven-delta-collect
+        if: ${{ !cancelled() && steps.maven-cache.outputs.cache-hit == 'true' && steps.maven-delta.outputs.cache-hit != 'true' && steps.run-it.outcome == 'success' }}
+        run: |
+          mkdir -p ~/.m2-delta/repository
+          cd ~/.m2/repository
+          find . -type f -newer "$RUNNER_TEMP/m2-marker" ! -name '*.lastUpdated' ! -path './org/apache/druid/*' | sort > ~/.m2-delta/files.txt
+          if [ -s ~/.m2-delta/files.txt ]; then
+            xargs -d '\n' cp -a --parents -t ~/.m2-delta/repository < ~/.m2-delta/files.txt
+          fi
+          echo "Collected $(wc -l < ~/.m2-delta/files.txt) files, $(du -sh ~/.m2-delta | cut -f1)"
+
+      - name: Save Maven delta cache
+        if: ${{ !cancelled() && steps.maven-delta-collect.outcome == 'success' }}
+        uses: actions/cache/save@v6
+        with:
+          path: ~/.m2-delta
+          key: maven-delta-docker-tests-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('**/pom.xml', '.mvn/wrapper/maven-wrapper.properties', '.mvn/extensions.xml') }}
 
       - name: Tar Druid container logs
         if: ${{ failure() && steps.run-it.conclusion == 'failure' }}

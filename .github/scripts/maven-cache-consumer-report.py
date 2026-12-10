@@ -18,8 +18,6 @@ from collections import Counter
 from pathlib import Path
 
 
-EXPECTED_JOBS = 19
-
 
 def external_files(manifest, suffixes=(".jar", ".pom")):
     return {
@@ -30,13 +28,33 @@ def external_files(manifest, suffixes=(".jar", ".pom")):
     }
 
 
+MEASURE_PREFIX = "measure-"
+
+
+def print_section(title, reports):
+    completed = [(job, files) for job, status, files, _ in reports if status == "success"]
+    occurrences = Counter(path for _, files in completed for path in files)
+    total_additions = sum(occurrences.values())
+    repeat_count = total_additions - len(occurrences)
+    print(f"\n## {title}")
+    print(f"\nFootprints: {len(reports)} Maven jobs; {len(completed)} successful.")
+    print("\n| Consumer | Job result | New JAR/POM files | New JARs | New unresolved markers |")
+    print("|---|---|---:|---:|---:|")
+    for job, status, files, unresolved in reports:
+        jars = sum(path.endswith(".jar") for path in files)
+        print(f"| `{job}` | {status} | {len(files):,} | {jars:,} | {unresolved:,} |")
+    print(f"\n**Across successful consumers:** {total_additions:,} JAR/POM additions "
+          f"for {len(occurrences):,} distinct paths; "
+          f"**{repeat_count:,} repeated additions** beyond the first per path.")
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("artifacts", type=Path)
     args = parser.parse_args()
     reports = []
     for metadata in sorted(args.artifacts.rglob("job.txt")):
-        if metadata.parent.name not in ("ci-debug", "docker-tests-maven-footprint"):
+        if not (metadata.parent.name == "ci-debug" or metadata.parent.name.endswith("docker-tests-maven-footprint")):
             continue
         job, status = metadata.read_text().splitlines()
         before = metadata.with_name("m2-before.txt")
@@ -49,25 +67,20 @@ def main():
         unresolved = sum(path.removesuffix(".lastUpdated") not in added for path in markers)
         reports.append((job, status, added, unresolved))
 
-    completed = [(job, files) for job, status, files, _ in reports if status == "success"]
-    occurrences = Counter(path for _, files in completed for path in files)
-    total_additions = sum(occurrences.values())
-    repeat_count = total_additions - len(occurrences)
+    seed = [r for r in reports if not r[0].startswith(MEASURE_PREFIX)]
+    measure = [r for r in reports if r[0].startswith(MEASURE_PREFIX)]
     print("# Maven cache consumer downloads")
-    print(f"\nFootprints: {len(reports)}/{EXPECTED_JOBS} CI Maven jobs; "
-          f"{len(completed)} successful.")
     print("\nCounts are newly present external JAR/POM files after each job; "
           "they do not count repeated transfers within a job or HTTP retries. "
           "Failed jobs are partial and excluded from totals; new unresolved markers "
           "are shown separately and are not counts of failed HTTP requests.")
-    print("\n| Consumer | Job result | New JAR/POM files | New JARs | New unresolved markers |")
-    print("|---|---|---:|---:|---:|")
-    for job, status, files, unresolved in reports:
-        jars = sum(path.endswith(".jar") for path in files)
-        print(f"| `{job}` | {status} | {len(files):,} | {jars:,} | {unresolved:,} |")
-    print(f"\n**Across successful consumers:** {total_additions:,} JAR/POM additions "
-          f"for {len(occurrences):,} distinct paths; "
-          f"**{repeat_count:,} repeated additions** beyond the first per path.")
+    if measure:
+        print("\nSeed pass: static-checks saves the base cache and the first successful job in each family "
+              "saves its delta, so later shards in the same family already measure a warm delta. "
+              "Measure pass: every family restores base + delta.")
+    for title, group in (("Seed pass", seed), ("Measure pass", measure)):
+        if group:
+            print_section(title if measure else "Jobs", group)
     return 0
 
 

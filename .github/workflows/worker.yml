@@ -53,6 +53,9 @@ on:
         type: boolean
         default: false
         description: 'Save ~/.m2 after a successful run. Set on one job only, so the saved cache does not depend on which job finishes first.'
+      require_maven_cache:
+        type: boolean
+        default: false
 
 env:
   SEGMENT_DOWNLOAD_TIMEOUT_MINS: 5
@@ -94,8 +97,8 @@ jobs:
           path: |
             ~/.m2/repository
             ~/.m2/wrapper
-          key: maven-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('**/pom.xml', '.mvn/wrapper/maven-wrapper.properties', '.mvn/extensions.xml') }}
-          restore-keys: maven-${{ runner.os }}-${{ runner.arch }}-
+          key: maven-narrow-warmup-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('**/pom.xml', '.mvn/wrapper/maven-wrapper.properties', '.mvn/extensions.xml', '.github/workflows/exp-maven-cache-narrow-warmup.yml') }}
+          fail-on-cache-miss: ${{ inputs.require_maven_cache }}
 
       - name: 📸 .m2 snapshot
         run: |
@@ -116,7 +119,8 @@ jobs:
           echo "HASH=$(echo -n "${{ inputs.key }}" | sha256sum | cut -c-8)" >> $GITHUB_ENV
           ./.github/scripts/collect_jvm_diagnostics &
 
-      - name: '⚡ ${{ inputs.script }}'
+      - name: '⚡ Run ${{ inputs.key }}'
+        shell: bash
         run: ${{ inputs.script }}
         timeout-minutes: ${{ inputs.timeout_minutes }}
 

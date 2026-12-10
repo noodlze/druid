@@ -1,12 +1,11 @@
 # Temporary experiment for apache/druid#20436. Do not merge.
-# Cold phase mirrors ci-jobs.yml: both jobs run in parallel on an empty key; only static-checks saves.
-# Warm phase: both jobs restore the cache static-checks saved; expect ~0 downloads in each.
-name: "EXP shared maven cache"
+# Test whether a targeted warm-up closes the web-checks gap in the static-checks cache.
+name: "EXP Maven cache narrow warm-up"
 
 on:
   push:
     branches:
-      - exp/shared-maven-cache
+      - exp/maven-cache-narrow-warmup
   workflow_dispatch:
 
 permissions:
@@ -16,33 +15,33 @@ jobs:
   static-checks-cold:
     uses: ./.github/workflows/worker.yml
     with:
-      script: .github/scripts/static-checks-maven.sh
+      script: |
+        .github/scripts/static-checks-maven.sh
+        time (
+          resolve=org.apache.maven.plugins:maven-dependency-plugin:3.11.0:get
+          ./mvnw -B -N "$resolve" -Dartifact=org.apache.maven.plugins:maven-failsafe-plugin:3.6.0
+          ./mvnw -B -N "$resolve" -Dartifact=org.apache.maven.surefire:surefire-junit-platform:3.6.0
+          ./mvnw -B -N "$resolve" -Dartifact=org.junit.platform:junit-platform-launcher:1.14.4
+        )
       key: "static-checks-cold"
       artifact_prefix: "static-checks-cold-logs"
       save_maven_cache: true
 
-  web-checks-cold:
-    uses: ./.github/workflows/worker.yml
-    with:
-      script: .github/scripts/web-checks.sh
-      key: "web-checks-cold"
-      artifact_prefix: "web-checks-cold-logs"
-      timeout_minutes: 45
-
   static-checks-warm:
-    needs: [static-checks-cold, web-checks-cold]
+    needs: static-checks-cold
     uses: ./.github/workflows/worker.yml
     with:
       script: .github/scripts/static-checks-maven.sh
       key: "static-checks-warm"
       artifact_prefix: "static-checks-warm-logs"
-      save_maven_cache: true
+      require_maven_cache: true
 
   web-checks-warm:
-    needs: [static-checks-cold, web-checks-cold]
+    needs: static-checks-cold
     uses: ./.github/workflows/worker.yml
     with:
       script: .github/scripts/web-checks.sh
       key: "web-checks-warm"
       artifact_prefix: "web-checks-warm-logs"
       timeout_minutes: 45
+      require_maven_cache: true

@@ -1,0 +1,62 @@
+# Temporary experiment for apache/druid#20436. Do not merge.
+# Runs the other worker.yml jobs against the Maven cache this branch already saved (read-only),
+# to count the artifacts each job still downloads.
+name: "EXP cache coverage"
+
+on:
+  push:
+    branches:
+      - exp/shared-maven-cache
+      - exp/go-offline-producer
+    paths:
+      - .github/workflows/exp-cache-coverage.yml
+
+permissions:
+  contents: read
+
+jobs:
+  unit-tests:
+    name: "unit-tests-[${{ matrix.pattern }}]"
+    strategy:
+      fail-fast: false
+      matrix:
+        pattern: [ "C*", "S*", "K*,U*,Z*,Y*,X*", "N*,Q*", "I*,L*,J*", "M*,A*,V*,W*", "E*,G*,F*", "R*,B*,P*", "H*,D*,T*,O*" ]
+    uses: ./.github/workflows/worker.yml
+    with:
+      script: .github/scripts/run_unit-tests -Dtest=!QTest,'${{ matrix.pattern }}' -Dmaven.test.failure.ignore=true
+      key: "unit-tests-[${{ matrix.pattern }}]"
+      artifact_prefix: "unit-tests-logs"
+
+  quidem-tests:
+    name: ${{ matrix.name }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: "quidem-tests-[0/4]"
+            args: "-Dtest=QTest -Dquidem.split=0/4"
+          - name: "quidem-tests-[1/4]"
+            args: "-Dtest=QTest -Dquidem.split=1/4"
+          - name: "quidem-tests-[2/4]"
+            args: "-Dtest=QTest -Dquidem.split=2/4"
+          - name: "quidem-tests-[3/4]"
+            args: "-Dtest=QTest -Dquidem.split=3/4"
+    uses: ./.github/workflows/worker.yml
+    with:
+      script: .github/scripts/run_unit-tests ${{ matrix.args }} -Dmaven.test.failure.ignore=true
+      key: ${{ matrix.name }}
+      artifact_prefix: "quidem-logs"
+
+  strict-compilation:
+    uses: ./.github/workflows/worker.yml
+    with:
+      script: .github/scripts/strict-compilation.sh
+      key: "strict-compilation"
+      artifact_prefix: "strict-compilation-logs"
+
+  packaging-check:
+    uses: ./.github/workflows/worker.yml
+    with:
+      script: .github/scripts/packaging-check.sh
+      key: "packaging-check"
+      artifact_prefix: "packaging-check-logs"

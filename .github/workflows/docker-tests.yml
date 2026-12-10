@@ -54,7 +54,8 @@ jobs:
       - name: Snapshot Maven repository
         id: maven-snapshot
         run: |
-          ./.github/scripts/dir_manifest ~/.m2/repository target/ci-debug/m2-before.txt
+          # The distribution build runs `mvn clean`, which deletes target/.
+          ./.github/scripts/dir_manifest ~/.m2/repository "$RUNNER_TEMP/m2-before.txt"
           touch "$RUNNER_TEMP/m2-marker"
       - name: Build the Druid distribution for the Docker image
         # Build only what the Docker image needs: the binary distribution tarball.
@@ -86,6 +87,8 @@ jobs:
         env:
           RESULT: ${{ job.status }}
         run: |
+          mkdir -p target/ci-debug
+          cp "$RUNNER_TEMP/m2-before.txt" target/ci-debug/m2-before.txt
           ./.github/scripts/dir_manifest -a "$RUNNER_TEMP/m2-marker" ~/.m2/repository target/ci-debug/m2-build.txt target/ci-debug/m2-before.txt
           ./.github/scripts/dir_manifest ~/.m2/repository target/ci-debug/m2-after.txt target/ci-debug/m2-before.txt
           printf 'docker-tests\n%s\n' "$RESULT" > target/ci-debug/job.txt

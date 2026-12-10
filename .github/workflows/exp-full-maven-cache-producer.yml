@@ -1,0 +1,44 @@
+# Temporary experiment for apache/druid#20436. Do not merge.
+# One producer runs both full scripts on a cache miss. Fresh runners verify the resulting coverage.
+name: "EXP full Maven cache producer"
+
+on:
+  push:
+    branches:
+      - exp/full-maven-cache-producer
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  producer:
+    uses: ./.github/workflows/worker.yml
+    with:
+      script: |
+        time .github/scripts/static-checks-maven.sh
+        time .github/scripts/web-checks.sh
+      key: "producer"
+      artifact_prefix: "producer-logs"
+      timeout_minutes: 90
+      save_maven_cache: true
+      skip_script_on_maven_cache_hit: true
+
+  static-checks-warm:
+    needs: producer
+    uses: ./.github/workflows/worker.yml
+    with:
+      script: .github/scripts/static-checks-maven.sh
+      key: "static-checks-warm"
+      artifact_prefix: "static-checks-warm-logs"
+      require_maven_cache: true
+
+  web-checks-warm:
+    needs: producer
+    uses: ./.github/workflows/worker.yml
+    with:
+      script: .github/scripts/web-checks.sh
+      key: "web-checks-warm"
+      artifact_prefix: "web-checks-warm-logs"
+      timeout_minutes: 45
+      require_maven_cache: true

@@ -94,8 +94,8 @@ jobs:
           path: |
             ~/.m2/repository
             ~/.m2/wrapper
-          key: maven-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('**/pom.xml', '.mvn/wrapper/maven-wrapper.properties', '.mvn/extensions.xml') }}
-          restore-keys: maven-${{ runner.os }}-${{ runner.arch }}-
+          key: maven-gooffline-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('**/pom.xml', '.mvn/wrapper/maven-wrapper.properties', '.mvn/extensions.xml') }}
+          restore-keys: maven-gooffline-${{ runner.os }}-${{ runner.arch }}-
 
       - name: 📸 .m2 snapshot
         run: |

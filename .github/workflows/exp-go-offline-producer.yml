@@ -1,0 +1,39 @@
+# Temporary experiment for apache/druid#20436. Do not merge.
+# A resolve-only producer (qaware go-offline-maven-plugin) fills an empty cache key and saves it.
+# Both check jobs then restore that cache read-only; any downloads they make are gaps in the producer.
+name: "EXP go-offline producer"
+
+on:
+  push:
+    branches:
+      - exp/go-offline-producer
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  producer:
+    uses: ./.github/workflows/worker.yml
+    with:
+      script: .github/scripts/maven-go-offline.sh
+      key: "producer"
+      artifact_prefix: "producer-logs"
+      save_maven_cache: true
+
+  static-checks:
+    needs: producer
+    uses: ./.github/workflows/worker.yml
+    with:
+      script: .github/scripts/static-checks-maven.sh
+      key: "static-checks"
+      artifact_prefix: "static-checks-logs"
+
+  web-checks:
+    needs: producer
+    uses: ./.github/workflows/worker.yml
+    with:
+      script: .github/scripts/web-checks.sh
+      key: "web-checks"
+      artifact_prefix: "web-checks-logs"
+      timeout_minutes: 45

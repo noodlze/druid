@@ -17,6 +17,9 @@ name: "Docker Tests using Distribution Image"
 on:
   workflow_call:
 
+env:
+  MAVEN_ARGS: --settings "${{ github.workspace }}/.github/maven-settings.xml"
+
 permissions:
   contents: read
 

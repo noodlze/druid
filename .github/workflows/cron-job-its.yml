@@ -42,6 +42,8 @@ jobs:
     if: github.repository == 'apache/druid' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
     name: security vulnerabilities
     runs-on: ubuntu-24.04
+    env:
+      MAVEN_ARGS: --settings "${{ github.workspace }}/.github/maven-settings.xml"
     steps:
       - name: Checkout branch
         uses: actions/checkout@v7

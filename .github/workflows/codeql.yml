@@ -45,6 +45,8 @@ jobs:
   analyze:
     name: Analyze
     runs-on: ubuntu-24.04
+    env:
+      MAVEN_ARGS: --settings "${{ github.workspace }}/.github/maven-settings.xml"
     permissions:
       actions: read
       contents: read

@@ -1,11 +1,11 @@
 # Temporary experiment for apache/druid#20436. Do not merge.
-# Run 1 starts with an empty fork cache; later jobs restore the cache saved by web-checks-cold.
+# The first run on this branch starts with an empty Maven cache.
 name: "EXP maven download logging"
 
 on:
   push:
     branches:
-      - exp/maven-download-logging
+      - exp/maven-central-mirror
   workflow_dispatch:
 
 permissions:

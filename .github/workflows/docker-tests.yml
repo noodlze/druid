@@ -34,6 +34,18 @@ jobs:
           distribution: 'zulu'
           java-version: 25
           show-download-progress: true
+      - name: Bootstrap Maven wrapper with retries
+        shell: bash
+        run: |
+          for attempt in 1 2 3; do
+            if ./mvnw -B -version; then
+              exit 0
+            fi
+            if [ "$attempt" -lt 3 ]; then
+              sleep "$((attempt * 10))"
+            fi
+          done
+          exit 1
       - name: Record starting Maven footprint
         run: ./.github/scripts/dir_manifest ~/.m2/repository target/ci-debug/m2-before.txt
       - name: Build the Druid distribution for the Docker image

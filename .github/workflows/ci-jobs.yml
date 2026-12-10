@@ -55,7 +55,7 @@ jobs:
     # A matrix job's name must use the matrix, or GitHub appends every matrix value to it.
     name: "unit-tests-jdk${{ matrix.jdk }}-[${{ matrix.pattern }}]"
     needs: changes
-    if: ${{ needs.changes.outputs.java == 'true' }}
+    if: ${{ needs.changes.outputs.java == 'true' || github.event_name == 'workflow_dispatch' }}
     strategy:
       fail-fast: false
       matrix:
@@ -74,14 +74,15 @@ jobs:
     uses: ./.github/workflows/worker.yml
     if: ${{ success() && !contains( github.event.pull_request.labels.*.name, 'jacoco:skip') && github.event_name != 'push' }}
     with:
-      script: .github/scripts/create-jacoco-coverage-report.sh
+      script: GITHUB_BASE_REF="${GITHUB_BASE_REF:-master}" .github/scripts/create-jacoco-coverage-report.sh
+      artifact_prefix: "coverage-jacoco-logs"
       artifacts_to_download: "unit-test-reports-jdk25*"
       key: "coverage-jacoco"
 
   quidem-tests:
     name: ${{ matrix.name }}
     needs: changes
-    if: ${{ needs.changes.outputs.java == 'true' }}
+    if: ${{ needs.changes.outputs.java == 'true' || github.event_name == 'workflow_dispatch' }}
     strategy:
       fail-fast: false
       matrix:
@@ -131,25 +132,27 @@ jobs:
 
   static-checks-maven:
     needs: changes
-    if: ${{ needs.changes.outputs.java == 'true' }}
+    if: ${{ needs.changes.outputs.java == 'true' || github.event_name == 'workflow_dispatch' }}
     uses: ./.github/workflows/worker.yml
     with:
       script: .github/scripts/static-checks-maven.sh
       key: "static-checks-maven"
+      artifact_prefix: "static-checks-maven-logs"
       # Only cache saver: its ~/.m2 covers web-checks, and pom changes always trigger it.
       save_maven_cache: true
 
   strict-compilation:
     needs: changes
-    if: ${{ needs.changes.outputs.java == 'true' }}
+    if: ${{ needs.changes.outputs.java == 'true' || github.event_name == 'workflow_dispatch' }}
     uses: ./.github/workflows/worker.yml
     with:
       script: .github/scripts/strict-compilation.sh
       key: "strict-compilation"
+      artifact_prefix: "strict-compilation-logs"
 
   docker-tests:
     needs: changes
-    if: ${{ needs.changes.outputs.java == 'true' }}
+    if: ${{ needs.changes.outputs.java == 'true' || github.event_name == 'workflow_dispatch' }}
     uses: ./.github/workflows/docker-tests.yml
 
   packaging-check:
@@ -163,6 +166,7 @@ jobs:
       script: .github/scripts/packaging-check.sh
       jdk: ${{ matrix.jdk }}
       key: "packaging-check-jdk${{ matrix.jdk }}"
+      artifact_prefix: "packaging-check-logs"
 
   web-checks:
     uses: ./.github/workflows/worker.yml

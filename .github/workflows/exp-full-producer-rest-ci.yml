@@ -3,6 +3,15 @@
 name: "EXP full producer - remaining CI"
 
 on:
+  push:
+    branches:
+      - exp/full-maven-cache-producer
+    paths:
+      - .github/workflows/exp-full-producer-rest-ci.yml
+      - .github/workflows/ci-jobs.yml
+      - .github/workflows/worker.yml
+      - .github/workflows/docker-tests.yml
+      - .github/scripts/maven-cache-consumer-report.py
   workflow_dispatch:
 
 permissions:

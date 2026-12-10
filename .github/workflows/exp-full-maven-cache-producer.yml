@@ -6,6 +6,12 @@ on:
   push:
     branches:
       - exp/full-maven-cache-producer
+    paths:
+      - '**/pom.xml'
+      - .mvn/wrapper/maven-wrapper.properties
+      - .mvn/extensions.xml
+      - .github/scripts/static-checks-maven.sh
+      - .github/scripts/web-checks.sh
   workflow_dispatch:
 
 permissions:

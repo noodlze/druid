@@ -80,6 +80,8 @@ jobs:
           distribution: 'zulu'
           java-version: ${{ inputs.jdk }}
           cache: 'maven'
+          # EXPERIMENT: log Maven transfers (setup-java otherwise adds -ntp)
+          show-download-progress: true
 
       - name: 📸 .m2 snapshot
         run: |

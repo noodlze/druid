@@ -1,0 +1,38 @@
+# Temporary experiment for apache/druid#20436. Do not merge.
+# Run 1 starts with an empty fork cache; later jobs restore the cache saved by web-checks-cold.
+name: "EXP maven download logging"
+
+on:
+  push:
+    branches:
+      - exp/maven-download-logging
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  web-checks-cold:
+    uses: ./.github/workflows/worker.yml
+    with:
+      script: .github/scripts/web-checks.sh
+      key: "web-checks-cold"
+      artifact_prefix: "web-checks-cold-logs"
+      timeout_minutes: 45
+
+  web-checks-warm:
+    needs: web-checks-cold
+    uses: ./.github/workflows/worker.yml
+    with:
+      script: .github/scripts/web-checks.sh
+      key: "web-checks-warm"
+      artifact_prefix: "web-checks-warm-logs"
+      timeout_minutes: 45
+
+  static-checks-warm:
+    needs: web-checks-cold
+    uses: ./.github/workflows/worker.yml
+    with:
+      script: .github/scripts/static-checks-maven.sh
+      key: "static-checks-warm"
+      artifact_prefix: "static-checks-warm-logs"

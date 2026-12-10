@@ -60,10 +60,11 @@ jobs:
   unit-tests:
     # A matrix job's name must use the matrix, or GitHub appends every matrix value to it.
     name: "unit-tests-jdk${{ matrix.jdk }}-[${{ matrix.pattern }}]"
-    needs: changes
-    if: ${{ needs.changes.outputs.java == 'true' || inputs.run_all_consumers }}
+    needs: [changes, docker-tests]
+    if: ${{ !cancelled() && needs.changes.result == 'success' && (needs.changes.outputs.java == 'true' || inputs.run_all_consumers) }}
     strategy:
       fail-fast: false
+      max-parallel: 1
       matrix:
         jdk: [ "25" ]
         pattern: [ "C*", "S*", "K*,U*,Z*,Y*,X*", "N*,Q*", "I*,L*,J*", "M*,A*,V*,W*", "E*,G*,F*", "R*,B*,P*", "H*,D*,T*,O*" ]
@@ -78,7 +79,7 @@ jobs:
   coverage-jacoco:
     needs: [unit-tests, quidem-tests]
     uses: ./.github/workflows/worker.yml
-    if: ${{ success() && (inputs.run_all_consumers || (!contains(github.event.pull_request.labels.*.name, 'jacoco:skip') && github.event_name != 'push')) }}
+    if: ${{ !cancelled() && needs.unit-tests.result == 'success' && needs.quidem-tests.result == 'success' && (inputs.run_all_consumers || (!contains(github.event.pull_request.labels.*.name, 'jacoco:skip') && github.event_name != 'push')) }}
     with:
       script: GITHUB_BASE_REF="${GITHUB_BASE_REF:-master}" .github/scripts/create-jacoco-coverage-report.sh
       artifact_prefix: "coverage-jacoco-logs"
@@ -87,10 +88,11 @@ jobs:
 
   quidem-tests:
     name: ${{ matrix.name }}
-    needs: changes
-    if: ${{ needs.changes.outputs.java == 'true' || inputs.run_all_consumers }}
+    needs: [changes, unit-tests]
+    if: ${{ !cancelled() && needs.changes.result == 'success' && (needs.changes.outputs.java == 'true' || inputs.run_all_consumers) }}
     strategy:
       fail-fast: false
+      max-parallel: 1
       matrix:
         include:
           - name: "quidem-tests-[0/4]"
@@ -138,7 +140,7 @@ jobs:
 
   static-checks-maven:
     needs: changes
-    if: ${{ needs.changes.outputs.java == 'true' || inputs.run_all_consumers }}
+    if: ${{ !cancelled() && needs.changes.result == 'success' && (needs.changes.outputs.java == 'true' || inputs.run_all_consumers) }}
     uses: ./.github/workflows/worker.yml
     with:
       script: .github/scripts/static-checks-maven.sh
@@ -146,8 +148,8 @@ jobs:
       artifact_prefix: "static-checks-maven-logs"
 
   strict-compilation:
-    needs: changes
-    if: ${{ needs.changes.outputs.java == 'true' || inputs.run_all_consumers }}
+    needs: [changes, static-checks-maven]
+    if: ${{ !cancelled() && needs.changes.result == 'success' && (needs.changes.outputs.java == 'true' || inputs.run_all_consumers) }}
     uses: ./.github/workflows/worker.yml
     with:
       script: .github/scripts/strict-compilation.sh
@@ -155,12 +157,14 @@ jobs:
       artifact_prefix: "strict-compilation-logs"
 
   docker-tests:
-    needs: changes
-    if: ${{ needs.changes.outputs.java == 'true' || inputs.run_all_consumers }}
+    needs: [changes, web-checks]
+    if: ${{ !cancelled() && needs.changes.result == 'success' && (needs.changes.outputs.java == 'true' || inputs.run_all_consumers) }}
     uses: ./.github/workflows/docker-tests.yml
 
   packaging-check:
     name: "packaging-check-jdk${{ matrix.jdk }}"
+    needs: [changes, strict-compilation]
+    if: ${{ !cancelled() && needs.changes.result == 'success' }}
     strategy:
       fail-fast: false
       matrix:
@@ -173,6 +177,8 @@ jobs:
       artifact_prefix: "packaging-check-logs"
 
   web-checks:
+    needs: [changes, packaging-check]
+    if: ${{ !cancelled() && needs.changes.result == 'success' }}
     uses: ./.github/workflows/worker.yml
     with:
       script: .github/scripts/web-checks.sh

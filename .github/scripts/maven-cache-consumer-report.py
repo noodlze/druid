@@ -14,17 +14,18 @@
 # limitations under the License.
 
 import argparse
+from collections import Counter
 from pathlib import Path
 
 
 EXPECTED_JOBS = 19
 
 
-def external_files(manifest):
+def external_files(manifest, suffixes=(".jar", ".pom")):
     return {
         path
         for line in manifest.read_text().splitlines()
-        if (path := line.split("\t", 1)[0]).endswith((".jar", ".pom"))
+        if (path := line.split("\t", 1)[0]).endswith(suffixes)
         and not path.startswith("org/apache/druid/")
     }
 
@@ -34,25 +35,39 @@ def main():
     parser.add_argument("artifacts", type=Path)
     args = parser.parse_args()
     reports = []
-    for metadata in sorted(args.artifacts.glob("*/target/ci-debug/job.txt")):
+    for metadata in sorted(args.artifacts.rglob("job.txt")):
+        if metadata.parent.name not in ("ci-debug", "docker-tests-maven-footprint"):
+            continue
         job, status = metadata.read_text().splitlines()
         before = metadata.with_name("m2-before.txt")
         after = metadata.with_name("m2-after.txt")
         if not before.is_file() or not after.is_file():
             continue
         added = external_files(after) - external_files(before)
-        reports.append((job, status, len(added), sum(path.endswith(".jar") for path in added)))
+        marker_suffixes = (".jar.lastUpdated", ".pom.lastUpdated")
+        markers = external_files(after, marker_suffixes) - external_files(before, marker_suffixes)
+        unresolved = sum(path.removesuffix(".lastUpdated") not in added for path in markers)
+        reports.append((job, status, added, unresolved))
 
+    completed = [(job, files) for job, status, files, _ in reports if status == "success"]
+    occurrences = Counter(path for _, files in completed for path in files)
+    total_additions = sum(occurrences.values())
+    repeat_count = total_additions - len(occurrences)
     print("# Maven cache consumer downloads")
-    print(f"\nFootprints: {len(reports)}/{EXPECTED_JOBS} CI Maven jobs.")
+    print(f"\nFootprints: {len(reports)}/{EXPECTED_JOBS} CI Maven jobs; "
+          f"{len(completed)} successful.")
     print("\nCounts are newly present external JAR/POM files after each job; "
-          "they estimate artifact downloads, not all HTTP requests.")
-    print("\n| Consumer | Job result | New JAR/POM files | New JARs |")
-    print("|---|---|---:|---:|")
-    for job, status, files, jars in reports:
-        print(f"| `{job}` | {status} | {files:,} | {jars:,} |")
-    print(f"\n**Total:** {sum(row[2] for row in reports):,} JAR/POM files "
-          f"({sum(row[3] for row in reports):,} JARs) across {len(reports)} consumers.")
+          "they do not count repeated transfers within a job or HTTP retries. "
+          "Failed jobs are partial and excluded from totals; new unresolved markers "
+          "are shown separately and are not counts of failed HTTP requests.")
+    print("\n| Consumer | Job result | New JAR/POM files | New JARs | New unresolved markers |")
+    print("|---|---|---:|---:|---:|")
+    for job, status, files, unresolved in reports:
+        jars = sum(path.endswith(".jar") for path in files)
+        print(f"| `{job}` | {status} | {len(files):,} | {jars:,} | {unresolved:,} |")
+    print(f"\n**Across successful consumers:** {total_additions:,} JAR/POM additions "
+          f"for {len(occurrences):,} distinct paths; "
+          f"**{repeat_count:,} repeated additions** beyond the first per path.")
     return 0
 
 

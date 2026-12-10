@@ -136,6 +136,8 @@ jobs:
     with:
       script: .github/scripts/static-checks-maven.sh
       key: "static-checks-maven"
+      # Only cache saver: its ~/.m2 covers web-checks, and pom changes always trigger it.
+      save_maven_cache: true
 
   strict-compilation:
     needs: changes

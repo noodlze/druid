@@ -28,7 +28,12 @@ jobs:
 
   ci:
     needs: cache-gate
+    permissions:
+      contents: read
+      pull-requests: read
     uses: ./.github/workflows/ci-jobs.yml
+    with:
+      run_all_consumers: true
 
   summarize:
     needs: [cache-gate, ci]

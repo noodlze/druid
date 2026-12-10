@@ -33,7 +33,9 @@ jobs:
         with:
           distribution: 'zulu'
           java-version: 25
-          cache: 'maven'
+          show-download-progress: true
+      - name: Record starting Maven footprint
+        run: ./.github/scripts/dir_manifest ~/.m2/repository target/ci-debug/m2-before.txt
       - name: Build the Druid distribution for the Docker image
         # Build only what the Docker image needs: the binary distribution tarball.
         # Release-only work and static checks are skipped. Same flags as the builder stage in
@@ -58,6 +60,26 @@ jobs:
         id: run-it
         run: .github/scripts/run_docker-tests
         timeout-minutes: 60
+
+      - name: Record resulting Maven footprint
+        if: ${{ !cancelled() }}
+        env:
+          RESULT: ${{ job.status }}
+        run: |
+          ./.github/scripts/dir_manifest ~/.m2/repository target/ci-debug/m2-after.txt
+          printf 'docker-tests\n%s\n' "$RESULT" > target/ci-debug/job.txt
+
+      - name: Upload Maven footprint
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: maven-footprint-docker-tests
+          path: |
+            target/ci-debug/job.txt
+            target/ci-debug/m2-before.txt
+            target/ci-debug/m2-after.txt
+          if-no-files-found: error
+          overwrite: true
 
       - name: Tar Druid container logs
         if: ${{ failure() && steps.run-it.conclusion == 'failure' }}

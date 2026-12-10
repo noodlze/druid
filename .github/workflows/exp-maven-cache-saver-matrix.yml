@@ -1,0 +1,27 @@
+# Temporary experiment for apache/druid#20436. Do not merge.
+# Collect isolated Maven footprints, then compare every saver against every consumer.
+name: "EXP Maven cache saver matrix"
+
+on:
+  push:
+    branches:
+      - exp/maven-cache-saver-matrix
+
+permissions:
+  contents: read
+
+jobs:
+  ci:
+    uses: ./.github/workflows/ci-jobs.yml
+
+  summarize:
+    needs: ci
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: maven-footprint-*
+          path: target/maven-footprints
+      - run: python3 .github/scripts/maven-cache-saver-matrix.py target/maven-footprints >> "$GITHUB_STEP_SUMMARY"

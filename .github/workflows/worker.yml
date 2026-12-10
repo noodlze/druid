@@ -74,12 +74,11 @@ jobs:
         with:
           fetch-depth: 500
 
-      - name: ☕ JDK ${{ inputs.jdk }} + .m2 cache
+      - name: ☕ JDK ${{ inputs.jdk }}
         uses: actions/setup-java@v6
         with:
           distribution: 'zulu'
           java-version: ${{ inputs.jdk }}
-          cache: 'maven'
           # EXPERIMENT: log Maven transfers (setup-java otherwise adds -ntp)
           show-download-progress: true
 
@@ -132,6 +131,24 @@ jobs:
         if: ${{ always() }}
         run: ./.github/scripts/dir_manifest ~/.m2/repository target/ci-debug/m2-after.txt target/ci-debug/m2-before.txt
 
+      - name: Record Maven footprint status
+        if: ${{ !cancelled() }}
+        env:
+          RESULT: ${{ job.status }}
+        run: printf '%s\n%s\n' "$INPUTS_KEY" "$RESULT" > target/ci-debug/job.txt
+
+      - name: Upload Maven footprint
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: maven-footprint-${{ env.HASH }}
+          path: |
+            target/ci-debug/job.txt
+            target/ci-debug/m2-before.txt
+            target/ci-debug/m2-after.txt
+          if-no-files-found: error
+          overwrite: true
+
       - name: 📤 upload artifact
         uses: actions/upload-artifact@v7
         if: ${{ failure() || inputs.artifact_prefix != '' }}
@@ -144,6 +161,5 @@ jobs:
             **/core.[0-9]*
             **/TEST-*.xml
             **/target/jacoco*.exec
-            **/target/ci-debug/**
             embedded-tests/target/failsafe-reports/**
             web-console/test-results/**

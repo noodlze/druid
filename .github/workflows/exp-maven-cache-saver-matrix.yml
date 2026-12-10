@@ -6,6 +6,12 @@ on:
   push:
     branches:
       - exp/maven-cache-saver-matrix
+    paths:
+      - .github/workflows/exp-maven-cache-saver-matrix.yml
+      - .github/workflows/ci-jobs.yml
+      - .github/workflows/worker.yml
+      - .github/workflows/docker-tests.yml
+      - .github/scripts/maven-cache-saver-matrix.py
 
 permissions:
   contents: read

@@ -64,7 +64,7 @@ jobs:
             args: "-Dtest=QTest -Dquidem.split=3/4"
     uses: ./.github/workflows/worker.yml
     with:
-      script: .github/scripts/run_unit-tests ${{ matrix.args }} '-Dquidem.filter=qaWin/**' -Dmaven.test.failure.ignore=true
+      script: .github/scripts/run_unit-tests ${{ matrix.args }} -Dmaven.test.failure.ignore=true
       key: ${{ matrix.name }}
       artifact_prefix: "unit-test-reports-jdk25"
 

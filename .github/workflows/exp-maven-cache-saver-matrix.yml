@@ -17,12 +17,45 @@ permissions:
   contents: read
 
 jobs:
+  maven-wrapper:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: zulu
+          java-version: '25'
+      - name: Download the pinned Maven distribution
+        shell: bash
+        timeout-minutes: 5
+        env:
+          MVNW_VERBOSE: 'true'
+        run: |
+          export MAVEN_USER_HOME="$RUNNER_TEMP/maven-bootstrap"
+          for delay in 10 20 40 0; do
+            if ./mvnw -B -version; then
+              tar -C "$MAVEN_USER_HOME" -czf "$RUNNER_TEMP/maven-wrapper.tar.gz" wrapper
+              exit 0
+            fi
+            if [ "$delay" -ne 0 ]; then
+              sleep "$delay"
+            fi
+          done
+          exit 1
+      - uses: actions/upload-artifact@v7
+        with:
+          name: maven-wrapper-distribution
+          path: ${{ runner.temp }}/maven-wrapper.tar.gz
+          if-no-files-found: error
+          overwrite: true
+
   ci:
+    needs: maven-wrapper
     uses: ./.github/workflows/ci-jobs.yml
 
   summarize:
-    needs: ci
-    if: ${{ !cancelled() }}
+    needs: [maven-wrapper, ci]
+    if: ${{ !cancelled() && needs.maven-wrapper.result == 'success' }}
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7

@@ -54,7 +54,8 @@ def main():
     if rejected:
         print("\nExcluded:", "; ".join(rejected))
     print("\nEstimated newly downloaded external JAR/POM files on a warm run, not HTTP requests. "
-          "Each consumer runs independently, including each shard. Quidem used the `qaWin/**` filter.")
+          "Each consumer runs independently, including each shard. Quidem uses four filtered subsets, "
+          "not the full CI shards.")
 
     names = sorted(footprints)
     print("\n| Saving job | Files in saver | Java PR | Java push (no coverage) | No Java changes |")

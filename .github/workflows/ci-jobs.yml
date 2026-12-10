@@ -55,16 +55,16 @@ jobs:
       matrix:
         include:
           - name: "quidem-tests-[0/4]"
-            args: "-Dtest=QTest -Dquidem.split=0/4"
+            filter: "qaWin/**"
           - name: "quidem-tests-[1/4]"
-            args: "-Dtest=QTest -Dquidem.split=1/4"
+            filter: "qaArray/**"
           - name: "quidem-tests-[2/4]"
-            args: "-Dtest=QTest -Dquidem.split=2/4"
+            filter: "qaUnnest/**"
           - name: "quidem-tests-[3/4]"
-            args: "-Dtest=QTest -Dquidem.split=3/4"
+            filter: "qaAggFuncs/**"
     uses: ./.github/workflows/worker.yml
     with:
-      script: .github/scripts/run_unit-tests ${{ matrix.args }} -Dmaven.test.failure.ignore=true
+      script: .github/scripts/run_unit-tests -Dtest=QTest '-Dquidem.filter=${{ matrix.filter }}' -Dmaven.test.failure.ignore=true
       key: ${{ matrix.name }}
       artifact_prefix: "unit-test-reports-jdk25"
 

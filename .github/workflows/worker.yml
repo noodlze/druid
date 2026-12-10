@@ -82,20 +82,18 @@ jobs:
           # EXPERIMENT: log Maven transfers (setup-java otherwise adds -ntp)
           show-download-progress: true
 
-      - name: Bootstrap Maven wrapper with retries
+      - uses: actions/download-artifact@v8
+        with:
+          name: maven-wrapper-distribution
+          path: ${{ runner.temp }}
+      - name: Restore Maven wrapper distribution only
         shell: bash
         run: |
-          for attempt in 1 2 3; do
-            if ./mvnw -B -version; then
-              exit 0
-            fi
-            if [ "$attempt" -lt 3 ]; then
-              sleep "$((attempt * 10))"
-            fi
-          done
-          exit 1
+          mkdir -p "$HOME/.m2"
+          tar -xzf "$RUNNER_TEMP/maven-wrapper.tar.gz" -C "$HOME/.m2"
 
       - name: 📸 .m2 snapshot
+        id: maven-snapshot
         run: |
           ./.github/scripts/dir_manifest ~/.m2/repository target/ci-debug/m2-before.txt
           touch "$RUNNER_TEMP/m2-marker"
@@ -133,25 +131,27 @@ jobs:
           truncate_stack_traces: false
 
       - name: 📊 .m2 diff ← build
-        if: ${{ always() }}
+        if: ${{ !cancelled() && steps.maven-snapshot.outcome == 'success' }}
         run: ./.github/scripts/dir_manifest -a "$RUNNER_TEMP/m2-marker" ~/.m2/repository target/ci-debug/m2-build.txt target/ci-debug/m2-before.txt
 
       - name: 🗑️ .m2 purge org/apache/druid
-        if: ${{ always() }}
+        if: ${{ !cancelled() && steps.maven-snapshot.outcome == 'success' }}
         run: rm -rf ~/.m2/repository/org/apache/druid
 
       - name: 📊 .m2 diff ← cache
-        if: ${{ always() }}
+        id: maven-diff
+        if: ${{ !cancelled() && steps.maven-snapshot.outcome == 'success' }}
         run: ./.github/scripts/dir_manifest ~/.m2/repository target/ci-debug/m2-after.txt target/ci-debug/m2-before.txt
 
       - name: Record Maven footprint status
-        if: ${{ !cancelled() }}
+        id: maven-status
+        if: ${{ !cancelled() && steps.maven-diff.outcome == 'success' }}
         env:
           RESULT: ${{ job.status }}
         run: printf '%s\n%s\n' "$INPUTS_KEY" "$RESULT" > target/ci-debug/job.txt
 
       - name: Upload Maven footprint
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.maven-status.outcome == 'success' }}
         uses: actions/upload-artifact@v7
         with:
           name: maven-footprint-${{ env.HASH }}

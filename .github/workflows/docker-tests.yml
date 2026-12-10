@@ -34,19 +34,17 @@ jobs:
           distribution: 'zulu'
           java-version: 25
           show-download-progress: true
-      - name: Bootstrap Maven wrapper with retries
+      - uses: actions/download-artifact@v8
+        with:
+          name: maven-wrapper-distribution
+          path: ${{ runner.temp }}
+      - name: Restore Maven wrapper distribution only
         shell: bash
         run: |
-          for attempt in 1 2 3; do
-            if ./mvnw -B -version; then
-              exit 0
-            fi
-            if [ "$attempt" -lt 3 ]; then
-              sleep "$((attempt * 10))"
-            fi
-          done
-          exit 1
+          mkdir -p "$HOME/.m2"
+          tar -xzf "$RUNNER_TEMP/maven-wrapper.tar.gz" -C "$HOME/.m2"
       - name: Record starting Maven footprint
+        id: maven-snapshot
         run: ./.github/scripts/dir_manifest ~/.m2/repository target/ci-debug/m2-before.txt
       - name: Build the Druid distribution for the Docker image
         # Build only what the Docker image needs: the binary distribution tarball.
@@ -74,7 +72,8 @@ jobs:
         timeout-minutes: 60
 
       - name: Record resulting Maven footprint
-        if: ${{ !cancelled() }}
+        id: maven-status
+        if: ${{ !cancelled() && steps.maven-snapshot.outcome == 'success' }}
         env:
           RESULT: ${{ job.status }}
         run: |
@@ -82,7 +81,7 @@ jobs:
           printf 'docker-tests\n%s\n' "$RESULT" > target/ci-debug/job.txt
 
       - name: Upload Maven footprint
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.maven-status.outcome == 'success' }}
         uses: actions/upload-artifact@v7
         with:
           name: maven-footprint-docker-tests

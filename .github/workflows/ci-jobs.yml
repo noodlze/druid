@@ -22,12 +22,15 @@ permissions:
   contents: read
 
 jobs:
+  # Experiment: run one job at a time so concurrent runners don't trigger Maven Central rate limits.
   unit-tests:
+    needs: docker-tests
+    if: ${{ !cancelled() }}
     # A matrix job's name must use the matrix, or GitHub appends every matrix value to it.
     name: "unit-tests-jdk${{ matrix.jdk }}-[${{ matrix.pattern }}]"
     strategy:
       fail-fast: false
-      max-parallel: 4
+      max-parallel: 1
       matrix:
         jdk: [ "25" ]
         pattern: [ "C*", "S*", "K*,U*,Z*,Y*,X*", "N*,Q*", "I*,L*,J*", "M*,A*,V*,W*", "E*,G*,F*", "R*,B*,P*", "H*,D*,T*,O*" ]
@@ -48,10 +51,12 @@ jobs:
       key: "coverage-jacoco"
 
   quidem-tests:
+    needs: unit-tests
+    if: ${{ !cancelled() }}
     name: ${{ matrix.name }}
     strategy:
       fail-fast: false
-      max-parallel: 2
+      max-parallel: 1
       matrix:
         include:
           - name: "quidem-tests-[0/4]"
@@ -104,15 +109,21 @@ jobs:
       key: "static-checks-maven"
 
   strict-compilation:
+    needs: static-checks-maven
+    if: ${{ !cancelled() }}
     uses: ./.github/workflows/worker.yml
     with:
       script: .github/scripts/strict-compilation.sh
       key: "strict-compilation"
 
   docker-tests:
+    needs: web-checks
+    if: ${{ !cancelled() }}
     uses: ./.github/workflows/docker-tests.yml
 
   packaging-check:
+    needs: strict-compilation
+    if: ${{ !cancelled() }}
     name: "packaging-check-jdk${{ matrix.jdk }}"
     strategy:
       fail-fast: false
@@ -125,6 +136,8 @@ jobs:
       key: "packaging-check-jdk${{ matrix.jdk }}"
 
   web-checks:
+    needs: packaging-check
+    if: ${{ !cancelled() }}
     uses: ./.github/workflows/worker.yml
     with:
       script: .github/scripts/web-checks.sh

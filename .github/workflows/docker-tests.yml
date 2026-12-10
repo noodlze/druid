@@ -20,6 +20,9 @@ on:
 permissions:
   contents: read
 
+env:
+  MAVEN_ARGS: -Daether.transport.http.retryHandler.count=4 -Daether.transport.http.retryHandler.interval=15000 -Daether.transport.http.retryHandler.intervalMax=60000
+
 jobs:
   run-docker-tests:
     name: docker-tests
@@ -45,7 +48,8 @@ jobs:
           tar -xzf "$RUNNER_TEMP/maven-wrapper.tar.gz" -C "$HOME/.m2"
       - name: Record starting Maven footprint
         id: maven-snapshot
-        run: ./.github/scripts/dir_manifest ~/.m2/repository target/ci-debug/m2-before.txt
+        # mvn clean deletes target/, so keep the snapshot outside it.
+        run: ./.github/scripts/dir_manifest ~/.m2/repository "$RUNNER_TEMP/m2-before.txt"
       - name: Build the Druid distribution for the Docker image
         # Build only what the Docker image needs: the binary distribution tarball.
         # Release-only work and static checks are skipped. Same flags as the builder stage in
@@ -77,6 +81,8 @@ jobs:
         env:
           RESULT: ${{ job.status }}
         run: |
+          mkdir -p target/ci-debug
+          cp "$RUNNER_TEMP/m2-before.txt" target/ci-debug/m2-before.txt
           ./.github/scripts/dir_manifest ~/.m2/repository target/ci-debug/m2-after.txt
           printf 'docker-tests\n%s\n' "$RESULT" > target/ci-debug/job.txt
 

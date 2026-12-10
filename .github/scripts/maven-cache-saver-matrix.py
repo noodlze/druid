@@ -43,6 +43,10 @@ def main():
         if status != "success":
             rejected.append(f"{job} ({status})")
             continue
+        missing = [name for name in ("m2-before.txt", "m2-after.txt") if not metadata.with_name(name).is_file()]
+        if missing:
+            rejected.append(f"{job} (missing {', '.join(missing)})")
+            continue
         if external_files(metadata.with_name("m2-before.txt")):
             rejected.append(f"{job} (Maven repository was not empty at start)")
             continue

@@ -7,6 +7,8 @@ on:
   push:
     branches:
       - exp/shared-maven-cache
+    paths:
+      - .github/workflows/exp-shared-maven-cache.yml
   workflow_dispatch:
 
 permissions:

@@ -101,13 +101,13 @@ jobs:
           path: |
             ~/.m2/repository
             ~/.m2/wrapper
-          key: maven-full-producer-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('**/pom.xml', '.mvn/wrapper/maven-wrapper.properties', '.mvn/extensions.xml', '.github/scripts/static-checks-maven.sh', '.github/scripts/web-checks.sh') }}
+          key: maven-quidem-saver-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('**/pom.xml', '.mvn/wrapper/maven-wrapper.properties', '.mvn/extensions.xml') }}-${{ github.run_id }}
           fail-on-cache-miss: ${{ inputs.require_maven_cache }}
 
-      - name: Require exact full-producer cache
+      - name: Require exact Quidem-saver cache
         if: ${{ inputs.require_maven_cache && steps.m2-cache.outputs.cache-hit != 'true' }}
         run: |
-          echo "Expected the exact full-producer Maven cache key; got a partial or missing cache."
+          echo "Expected the exact Quidem-saver Maven cache key; got a partial or missing cache."
           exit 1
 
       - name: 📸 .m2 snapshot

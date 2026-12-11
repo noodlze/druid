@@ -37,19 +37,19 @@ jobs:
           distribution: 'zulu'
           java-version: 25
           show-download-progress: true
-      - name: Restore full-producer Maven cache
+      - name: Restore Quidem-saver Maven cache
         id: maven-cache
         uses: actions/cache/restore@v6
         with:
           path: |
             ~/.m2/repository
             ~/.m2/wrapper
-          key: maven-full-producer-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('**/pom.xml', '.mvn/wrapper/maven-wrapper.properties', '.mvn/extensions.xml', '.github/scripts/static-checks-maven.sh', '.github/scripts/web-checks.sh') }}
+          key: maven-quidem-saver-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('**/pom.xml', '.mvn/wrapper/maven-wrapper.properties', '.mvn/extensions.xml') }}-${{ github.run_id }}
           fail-on-cache-miss: true
-      - name: Require exact full-producer Maven cache
+      - name: Require exact Quidem-saver Maven cache
         if: ${{ steps.maven-cache.outputs.cache-hit != 'true' }}
         run: |
-          echo "Expected the exact full-producer Maven cache key; got a partial or missing cache."
+          echo "Expected the exact Quidem-saver Maven cache key; got a partial or missing cache."
           exit 1
       - name: Snapshot Maven repository
         id: maven-snapshot

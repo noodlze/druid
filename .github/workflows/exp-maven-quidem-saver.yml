@@ -1,33 +1,31 @@
 # Temporary experiment for apache/druid#20436. Do not merge.
-# Run the rest of CI using the cache populated by the Option 3 producer.
-name: "EXP full producer - remaining CI"
+# A cold Quidem shard saves the Maven cache, as upstream does when it finishes first.
+# One job per family then restores that exact cache, one at a time, and records what it still downloads.
+name: "EXP Maven Quidem saver"
 
 on:
   push:
     branches:
-      - exp/full-maven-cache-producer
+      - exp/maven-quidem-saver
     paths:
-      - .github/workflows/exp-full-producer-rest-ci.yml
-      - .github/workflows/ci-jobs.yml
-      - .github/workflows/worker.yml
-      - .github/workflows/docker-tests.yml
-      - .github/scripts/maven-cache-consumer-report.py
+      - .github/exp-maven-quidem-saver.trigger
   workflow_dispatch:
 
 permissions:
   contents: read
 
 jobs:
-  cache-gate:
+  quidem-saver:
     uses: ./.github/workflows/worker.yml
     with:
-      script: echo "Full-producer Maven cache restored."
-      key: "full-producer-cache-gate"
-      require_maven_cache: true
-      skip_script_on_maven_cache_hit: true
+      script: .github/scripts/run_unit-tests -Dtest=QTest -Dquidem.split=0/4 -Dmaven.test.failure.ignore=true
+      key: "quidem-tests-[0/4]-saver"
+      artifact_prefix: "quidem-saver-logs"
+      save_maven_cache: true
+      require_maven_cache: false
 
   ci:
-    needs: cache-gate
+    needs: quidem-saver
     permissions:
       contents: read
       pull-requests: read
@@ -36,8 +34,8 @@ jobs:
       run_all_consumers: true
 
   summarize:
-    needs: [cache-gate, ci]
-    if: ${{ always() && needs.cache-gate.result == 'success' }}
+    needs: [quidem-saver, ci]
+    if: ${{ always() && needs.quidem-saver.result == 'success' }}
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7

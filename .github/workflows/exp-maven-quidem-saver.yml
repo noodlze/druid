@@ -1,6 +1,7 @@
 # Temporary experiment for apache/druid#20436. Do not merge.
 # A cold Quidem shard saves the Maven cache, as upstream does when it finishes first.
-# One job per family then restores that exact cache, one at a time, and records what it still downloads.
+# Every upstream CI job then restores that exact cache, one at a time, and records what it still downloads.
+# Only the saver differs from upstream, where the first job to finish saves; jobs run sequentially to avoid rate limits.
 name: "EXP Maven Quidem saver"
 
 on:

@@ -29,12 +29,29 @@ jobs:
       - name: Set Docker image env var
         run: echo "DRUID_DIST_IMAGE_NAME=apache/druid:docker-tests" >> $GITHUB_ENV
       - name: Setup Java
+        id: java
         uses: actions/setup-java@v6
         with:
           distribution: 'zulu'
           java-version: 25
           cache: 'maven'
           cache-read-only: true
+          cache-path: /home/runner/.m2/repository
+          cache-dependency-path: |
+            **/pom.xml
+            **/.mvn/wrapper/maven-wrapper.properties
+            **/.mvn/extensions.xml
+            .github/exp-master-maven-cache.trigger
+      - name: Require compile's exact cache
+        if: ${{ steps.java.outputs.cache-hit != 'true' }}
+        run: |
+          echo "Docker consumer did not restore the exact compile cache."
+          exit 1
+      - name: Snapshot Maven repository
+        id: maven-snapshot
+        run: |
+          ./.github/scripts/dir_manifest ~/.m2/repository "$RUNNER_TEMP/m2-before.txt"
+          touch "$RUNNER_TEMP/m2-marker"
       - name: Build the Druid distribution for the Docker image
         # Build only what the Docker image needs: the binary distribution tarball.
         # Release-only work and static checks are skipped. Same flags as the builder stage in
@@ -59,6 +76,36 @@ jobs:
         id: run-it
         run: .github/scripts/run_docker-tests
         timeout-minutes: 60
+
+      - name: Record Maven measurement
+        if: ${{ always() && steps.maven-snapshot.outcome == 'success' }}
+        env:
+          RESULT: ${{ job.status }}
+          CACHE_HIT: ${{ steps.java.outputs.cache-hit }}
+        run: |
+          mkdir -p target/ci-debug
+          cp "$RUNNER_TEMP/m2-before.txt" target/ci-debug/m2-before.txt
+          ./.github/scripts/dir_manifest -a "$RUNNER_TEMP/m2-marker" ~/.m2/repository target/ci-debug/m2-build.txt target/ci-debug/m2-before.txt
+          ./.github/scripts/dir_manifest ~/.m2/repository target/ci-debug/m2-after.txt target/ci-debug/m2-before.txt
+          python3 - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+          Path("target/ci-debug/job.json").write_text(json.dumps({
+              "job": "docker-tests",
+              "status": os.environ["RESULT"],
+              "exact_hit": os.environ["CACHE_HIT"] == "true",
+              "producer": False,
+          }) + "\n")
+          PY
+
+      - name: Upload Maven measurement
+        if: ${{ always() && steps.maven-snapshot.outcome == 'success' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: maven-footprint-docker-tests
+          path: target/ci-debug/
+          if-no-files-found: error
 
       - name: Tar Druid container logs
         if: ${{ failure() && steps.run-it.conclusion == 'failure' }}

@@ -93,6 +93,17 @@ jobs:
           cache: 'maven'
           cache-path: ${{ env.M2_REPOSITORY }}
           cache-read-only: ${{ !inputs.save_cache }}
+          cache-dependency-path: |
+            **/pom.xml
+            **/.mvn/wrapper/maven-wrapper.properties
+            **/.mvn/extensions.xml
+            .github/exp-master-maven-cache.trigger
+
+      - name: Require compile's exact cache
+        if: ${{ !inputs.save_cache && steps.java.outputs.cache-hit != 'true' }}
+        run: |
+          echo "Consumer did not restore the exact compile cache."
+          exit 1
 
       - name: ♻️ .m2 restore nearest
         id: m2
@@ -105,8 +116,9 @@ jobs:
           restore-keys: setup-java-${{ runner.os }}-
 
       - name: 📸 .m2 snapshot
+        id: maven-snapshot
         run: |
-          ./.github/scripts/dir_manifest "$M2_REPOSITORY" target/ci-debug/m2-before.txt
+          ./.github/scripts/dir_manifest "$M2_REPOSITORY" "$RUNNER_TEMP/m2-before.txt"
           touch "$RUNNER_TEMP/m2-marker"
 
       - name: 📦 fetch artifacts
@@ -151,7 +163,10 @@ jobs:
 
       - name: 📊 .m2 diff ← build
         if: ${{ always() }}
-        run: ./.github/scripts/dir_manifest -a "$RUNNER_TEMP/m2-marker" "$M2_REPOSITORY" target/ci-debug/m2-build.txt target/ci-debug/m2-before.txt
+        run: |
+          mkdir -p target/ci-debug
+          cp "$RUNNER_TEMP/m2-before.txt" target/ci-debug/m2-before.txt
+          ./.github/scripts/dir_manifest -a "$RUNNER_TEMP/m2-marker" "$M2_REPOSITORY" target/ci-debug/m2-build.txt target/ci-debug/m2-before.txt
 
       - name: 🗑️ .m2 purge org/apache/druid
         if: ${{ always() }}
@@ -164,6 +179,33 @@ jobs:
       - name: 📊 .m2 diff ← cache
         if: ${{ always() }}
         run: ./.github/scripts/dir_manifest "$M2_REPOSITORY" target/ci-debug/m2-after.txt target/ci-debug/m2-before.txt
+
+      - name: Record Maven measurement
+        if: ${{ always() && steps.maven-snapshot.outcome == 'success' }}
+        env:
+          RESULT: ${{ job.status }}
+          CACHE_HIT: ${{ steps.java.outputs.cache-hit }}
+          PRODUCER: ${{ inputs.save_cache }}
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+          Path("target/ci-debug/job.json").write_text(json.dumps({
+              "job": os.environ["INPUTS_KEY"],
+              "status": os.environ["RESULT"],
+              "exact_hit": os.environ["CACHE_HIT"] == "true",
+              "producer": os.environ["PRODUCER"] == "true",
+          }) + "\n")
+          PY
+
+      - name: Upload Maven measurement
+        if: ${{ always() && steps.maven-snapshot.outcome == 'success' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: maven-footprint-${{ env.HASH }}
+          path: target/ci-debug/
+          if-no-files-found: error
 
       - name: 📤 upload artifact
         uses: actions/upload-artifact@v7

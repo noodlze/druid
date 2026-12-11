@@ -1,0 +1,44 @@
+# Temporary measurement of the post-#21022 Maven cache. Do not merge.
+name: "EXP master Maven cache - sequential"
+
+on:
+  push:
+    branches:
+      - exp/master-maven-cache-measure
+    paths:
+      - .github/exp-master-maven-cache.trigger
+
+permissions:
+  contents: read
+
+concurrency:
+  group: exp-master-maven-cache-measure
+  cancel-in-progress: false
+
+jobs:
+  ci:
+    uses: ./.github/workflows/ci-jobs.yml
+    permissions:
+      contents: read
+      pull-requests: read
+
+  summarize:
+    needs: ci
+    if: ${{ always() }}
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: maven-footprint-*
+          path: target/maven-footprints
+      - name: Report measurements and incomplete coverage
+        run: |
+          set -o pipefail
+          python3 .github/scripts/master-maven-cache-report.py target/maven-footprints target/maven-cache-report.json | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v7
+        if: ${{ always() }}
+        with:
+          name: master-maven-cache-report
+          path: target/maven-cache-report.json
+          if-no-files-found: error

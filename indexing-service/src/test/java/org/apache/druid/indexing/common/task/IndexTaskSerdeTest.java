@@ -92,10 +92,8 @@ public class IndexTaskSerdeTest
     final IndexTuningConfig tuningConfig = new IndexTuningConfig(
         null,
         null,
-        null,
         100,
         2000L,
-        null,
         null,
         null,
         10,

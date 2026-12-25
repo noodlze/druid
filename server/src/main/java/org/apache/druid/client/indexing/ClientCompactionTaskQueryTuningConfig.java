@@ -21,8 +21,8 @@ package org.apache.druid.client.indexing;
 
 import com.fasterxml.jackson.annotation.JsonCreator;
 import com.fasterxml.jackson.annotation.JsonProperty;
-import io.netty.util.SuppressForbidden;
 import org.apache.druid.data.input.SplitHintSpec;
+import org.apache.druid.error.InvalidInput;
 import org.apache.druid.indexer.partitions.DynamicPartitionsSpec;
 import org.apache.druid.indexer.partitions.PartitionsSpec;
 import org.apache.druid.segment.IndexSpec;
@@ -38,16 +38,10 @@ import java.util.Objects;
 
 public class ClientCompactionTaskQueryTuningConfig
 {
-  @Deprecated
-  @Nullable
-  private final Integer maxRowsPerSegment;
   @Nullable
   private final Integer maxRowsInMemory;
   @Nullable
   private final Long maxBytesInMemory;
-  @Deprecated
-  @Nullable
-  private final Long maxTotalRows;
   @Nullable
   private final SplitHintSpec splitHintSpec;
   @Nullable
@@ -81,127 +75,71 @@ public class ClientCompactionTaskQueryTuningConfig
   @Nullable
   private final AppendableIndexSpec appendableIndexSpec;
 
-  @SuppressForbidden(reason = "DataSourceCompactionConfig#getMaxRowsPerSegment")
   public static ClientCompactionTaskQueryTuningConfig from(
-      DataSourceCompactionConfig compactionConfig
+      @Nullable final DataSourceCompactionConfig compactionConfig
   )
   {
-    if (compactionConfig == null) {
-      return from(null, null, null);
-    } else {
-      // Preserve the legacy value for external callers; execution uses the resolved partitionsSpec.
-      return from(compactionConfig.getTuningConfig(), compactionConfig.getMaxRowsPerSegment(), null);
-    }
+    return from(compactionConfig == null ? null : compactionConfig.getTuningConfig(), null);
   }
 
-  @SuppressForbidden(reason = "ClientCompactionTaskQueryTuningConfig#getMaxTotalRows")
   public static ClientCompactionTaskQueryTuningConfig from(
-      @Nullable UserCompactionTaskQueryTuningConfig userCompactionTaskQueryTuningConfig,
-      @Nullable Integer maxRowsPerSegment,
-      @Nullable Boolean preserveExistingMetrics
+      @Nullable final UserCompactionTaskQueryTuningConfig tuningConfig,
+      @Nullable final Boolean preserveExistingMetrics
   )
   {
-    if (userCompactionTaskQueryTuningConfig == null) {
-      return new ClientCompactionTaskQueryTuningConfig(
-          maxRowsPerSegment,
-          new OnheapIncrementalIndex.Spec(preserveExistingMetrics),
-          null,
-          null,
-          null,
-          null,
-          resolvePartitionsSpec(null, maxRowsPerSegment),
-          null,
-          null,
-          null,
-          null,
-          null,
-          null,
-          null,
-          null,
-          null,
-          null,
-          null,
-          null,
-          null
-      );
-    } else {
-      AppendableIndexSpec appendableIndexSpecToUse = userCompactionTaskQueryTuningConfig.getAppendableIndexSpec() != null
-                                                     ? userCompactionTaskQueryTuningConfig.getAppendableIndexSpec()
-                                                     : new OnheapIncrementalIndex.Spec(preserveExistingMetrics);
-      return new ClientCompactionTaskQueryTuningConfig(
-          maxRowsPerSegment,
-          appendableIndexSpecToUse,
-          userCompactionTaskQueryTuningConfig.getMaxRowsInMemory(),
-          userCompactionTaskQueryTuningConfig.getMaxBytesInMemory(),
-          userCompactionTaskQueryTuningConfig.getMaxTotalRows(),
-          userCompactionTaskQueryTuningConfig.getSplitHintSpec(),
-          resolvePartitionsSpec(userCompactionTaskQueryTuningConfig, maxRowsPerSegment),
-          userCompactionTaskQueryTuningConfig.getIndexSpec(),
-          userCompactionTaskQueryTuningConfig.getIndexSpecForIntermediatePersists(),
-          userCompactionTaskQueryTuningConfig.getMaxPendingPersists(),
-          userCompactionTaskQueryTuningConfig.getPushTimeout(),
-          userCompactionTaskQueryTuningConfig.getSegmentWriteOutMediumFactory(),
-          userCompactionTaskQueryTuningConfig.getMaxNumConcurrentSubTasks(),
-          userCompactionTaskQueryTuningConfig.getMaxRetry(),
-          userCompactionTaskQueryTuningConfig.getTaskStatusCheckPeriodMs(),
-          userCompactionTaskQueryTuningConfig.getChatHandlerTimeout(),
-          userCompactionTaskQueryTuningConfig.getChatHandlerNumRetries(),
-          userCompactionTaskQueryTuningConfig.getMaxNumSegmentsToMerge(),
-          userCompactionTaskQueryTuningConfig.getTotalNumMergeTasks(),
-          userCompactionTaskQueryTuningConfig.getMaxColumnsToMerge()
-      );
-    }
-  }
-
-  /**
-   * Converts legacy row limits into a partition specification. An explicit specification takes precedence, and
-   * omitted limits remain unresolved so each compaction engine can apply its own rules.
-   */
-  @Nullable
-  public static PartitionsSpec resolvePartitionsSpec(
-      @Nullable final ClientCompactionTaskQueryTuningConfig tuningConfig,
-      @Nullable final Integer maxRowsPerSegment
-  )
-  {
-    if (tuningConfig != null && tuningConfig.partitionsSpec != null) {
-      return tuningConfig.partitionsSpec;
-    }
-    final Integer rows = maxRowsPerSegment != null
-                         ? maxRowsPerSegment
-                         : tuningConfig == null ? null : tuningConfig.maxRowsPerSegment;
-    final Long totalRows = tuningConfig == null ? null : tuningConfig.maxTotalRows;
-    return rows == null && totalRows == null ? null : new DynamicPartitionsSpec(rows, totalRows);
+    final UserCompactionTaskQueryTuningConfig config = tuningConfig == null
+                                                    ? UserCompactionTaskQueryTuningConfig.builder().build()
+                                                    : tuningConfig;
+    final AppendableIndexSpec appendableIndexSpec = config.getAppendableIndexSpec() == null
+                                                   ? new OnheapIncrementalIndex.Spec(preserveExistingMetrics)
+                                                   : config.getAppendableIndexSpec();
+    return new ClientCompactionTaskQueryTuningConfig(
+        appendableIndexSpec,
+        config.getMaxRowsInMemory(),
+        config.getMaxBytesInMemory(),
+        config.getSplitHintSpec(),
+        config.getPartitionsSpec(),
+        config.getIndexSpec(),
+        config.getIndexSpecForIntermediatePersists(),
+        config.getMaxPendingPersists(),
+        config.getPushTimeout(),
+        config.getSegmentWriteOutMediumFactory(),
+        config.getMaxNumConcurrentSubTasks(),
+        config.getMaxRetry(),
+        config.getTaskStatusCheckPeriodMs(),
+        config.getChatHandlerTimeout(),
+        config.getChatHandlerNumRetries(),
+        config.getMaxNumSegmentsToMerge(),
+        config.getTotalNumMergeTasks(),
+        config.getMaxColumnsToMerge()
+    );
   }
 
   @JsonCreator
   public ClientCompactionTaskQueryTuningConfig(
-      @JsonProperty("maxRowsPerSegment") @Deprecated @Nullable Integer maxRowsPerSegment,
-      @JsonProperty("appendableIndexSpec") @Nullable AppendableIndexSpec appendableIndexSpec,
-      @JsonProperty("maxRowsInMemory") @Nullable Integer maxRowsInMemory,
-      @JsonProperty("maxBytesInMemory") @Nullable Long maxBytesInMemory,
-      @JsonProperty("maxTotalRows") @Deprecated @Nullable Long maxTotalRows,
-      @JsonProperty("splitHintSpec") @Nullable SplitHintSpec splitHintSpec,
-      @JsonProperty("partitionsSpec") @Nullable PartitionsSpec partitionsSpec,
-      @JsonProperty("indexSpec") @Nullable IndexSpec indexSpec,
-      @JsonProperty("indexSpecForIntermediatePersists") @Nullable IndexSpec indexSpecForIntermediatePersists,
-      @JsonProperty("maxPendingPersists") @Nullable Integer maxPendingPersists,
-      @JsonProperty("pushTimeout") @Nullable Long pushTimeout,
-      @JsonProperty("segmentWriteOutMediumFactory") @Nullable SegmentWriteOutMediumFactory segmentWriteOutMediumFactory,
-      @JsonProperty("maxNumConcurrentSubTasks") @Nullable Integer maxNumConcurrentSubTasks,
-      @JsonProperty("maxRetry") @Nullable Integer maxRetry,
-      @JsonProperty("taskStatusCheckPeriodMs") @Nullable Long taskStatusCheckPeriodMs,
-      @JsonProperty("chatHandlerTimeout") @Nullable Duration chatHandlerTimeout,
-      @JsonProperty("chatHandlerNumRetries") @Nullable Integer chatHandlerNumRetries,
-      @JsonProperty("maxNumSegmentsToMerge") @Nullable Integer maxNumSegmentsToMerge,
-      @JsonProperty("totalNumMergeTasks") @Nullable Integer totalNumMergeTasks,
-      @JsonProperty("maxColumnsToMerge") @Nullable Integer maxColumnsToMerge
+      @JsonProperty("appendableIndexSpec") @Nullable final AppendableIndexSpec appendableIndexSpec,
+      @JsonProperty("maxRowsInMemory") @Nullable final Integer maxRowsInMemory,
+      @JsonProperty("maxBytesInMemory") @Nullable final Long maxBytesInMemory,
+      @JsonProperty("splitHintSpec") @Nullable final SplitHintSpec splitHintSpec,
+      @JsonProperty("partitionsSpec") @Nullable final PartitionsSpec partitionsSpec,
+      @JsonProperty("indexSpec") @Nullable final IndexSpec indexSpec,
+      @JsonProperty("indexSpecForIntermediatePersists") @Nullable final IndexSpec indexSpecForIntermediatePersists,
+      @JsonProperty("maxPendingPersists") @Nullable final Integer maxPendingPersists,
+      @JsonProperty("pushTimeout") @Nullable final Long pushTimeout,
+      @JsonProperty("segmentWriteOutMediumFactory") @Nullable final SegmentWriteOutMediumFactory segmentWriteOutMediumFactory,
+      @JsonProperty("maxNumConcurrentSubTasks") @Nullable final Integer maxNumConcurrentSubTasks,
+      @JsonProperty("maxRetry") @Nullable final Integer maxRetry,
+      @JsonProperty("taskStatusCheckPeriodMs") @Nullable final Long taskStatusCheckPeriodMs,
+      @JsonProperty("chatHandlerTimeout") @Nullable final Duration chatHandlerTimeout,
+      @JsonProperty("chatHandlerNumRetries") @Nullable final Integer chatHandlerNumRetries,
+      @JsonProperty("maxNumSegmentsToMerge") @Nullable final Integer maxNumSegmentsToMerge,
+      @JsonProperty("totalNumMergeTasks") @Nullable final Integer totalNumMergeTasks,
+      @JsonProperty("maxColumnsToMerge") @Nullable final Integer maxColumnsToMerge
   )
   {
-    this.maxRowsPerSegment = maxRowsPerSegment;
     this.appendableIndexSpec = appendableIndexSpec;
     this.maxRowsInMemory = maxRowsInMemory;
     this.maxBytesInMemory = maxBytesInMemory;
-    this.maxTotalRows = maxTotalRows;
     this.splitHintSpec = splitHintSpec;
     this.partitionsSpec = partitionsSpec;
     this.indexSpec = indexSpec;
@@ -219,18 +157,32 @@ public class ClientCompactionTaskQueryTuningConfig
     this.maxColumnsToMerge = maxColumnsToMerge;
   }
 
+  @JsonProperty("maxRowsPerSegment")
+  private void rejectLegacyMaxRowsPerSegment(@Nullable final Object value)
+  {
+    if (value != null) {
+      throw InvalidInput.exception(
+          "Property[maxRowsPerSegment] is no longer supported. "
+          + "Use partitionsSpec.maxRowsPerSegment instead."
+      );
+    }
+  }
+
+  @JsonProperty("maxTotalRows")
+  private void rejectLegacyMaxTotalRows(@Nullable final Object value)
+  {
+    if (value != null) {
+      throw InvalidInput.exception(
+          "Property[maxTotalRows] is no longer supported. "
+          + "Use partitionsSpec.maxTotalRows instead."
+      );
+    }
+  }
+
   @JsonProperty
   public String getType()
   {
     return "index_parallel";
-  }
-
-  @Deprecated
-  @JsonProperty
-  @Nullable
-  public Integer getMaxRowsPerSegment()
-  {
-    return maxRowsPerSegment;
   }
 
   @JsonProperty
@@ -245,14 +197,6 @@ public class ClientCompactionTaskQueryTuningConfig
   public Long getMaxBytesInMemory()
   {
     return maxBytesInMemory;
-  }
-
-  @Deprecated
-  @JsonProperty
-  @Nullable
-  public Long getMaxTotalRows()
-  {
-    return maxTotalRows;
   }
 
   @JsonProperty
@@ -384,10 +328,8 @@ public class ClientCompactionTaskQueryTuningConfig
       return false;
     }
     ClientCompactionTaskQueryTuningConfig that = (ClientCompactionTaskQueryTuningConfig) o;
-    return Objects.equals(maxRowsPerSegment, that.maxRowsPerSegment) &&
-           Objects.equals(maxRowsInMemory, that.maxRowsInMemory) &&
+    return Objects.equals(maxRowsInMemory, that.maxRowsInMemory) &&
            Objects.equals(maxBytesInMemory, that.maxBytesInMemory) &&
-           Objects.equals(maxTotalRows, that.maxTotalRows) &&
            Objects.equals(splitHintSpec, that.splitHintSpec) &&
            Objects.equals(partitionsSpec, that.partitionsSpec) &&
            Objects.equals(indexSpec, that.indexSpec) &&
@@ -410,10 +352,8 @@ public class ClientCompactionTaskQueryTuningConfig
   public int hashCode()
   {
     return Objects.hash(
-        maxRowsPerSegment,
         maxRowsInMemory,
         maxBytesInMemory,
-        maxTotalRows,
         splitHintSpec,
         partitionsSpec,
         indexSpec,
@@ -437,10 +377,8 @@ public class ClientCompactionTaskQueryTuningConfig
   public String toString()
   {
     return "ClientCompactionTaskQueryTuningConfig{" +
-           "maxRowsPerSegment=" + maxRowsPerSegment +
-           ", maxRowsInMemory=" + maxRowsInMemory +
+           "maxRowsInMemory=" + maxRowsInMemory +
            ", maxBytesInMemory=" + maxBytesInMemory +
-           ", maxTotalRows=" + maxTotalRows +
            ", splitHintSpec=" + splitHintSpec +
            ", partitionsSpec=" + partitionsSpec +
            ", indexSpec=" + indexSpec +

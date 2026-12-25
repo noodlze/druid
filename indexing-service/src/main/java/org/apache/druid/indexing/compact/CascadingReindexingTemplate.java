@@ -870,13 +870,6 @@ public class CascadingReindexingTemplate implements CompactionJobTemplate, DataS
 
   @Nullable
   @Override
-  public Integer getMaxRowsPerSegment()
-  {
-    return 0;
-  }
-
-  @Nullable
-  @Override
   public UserCompactionTaskIOConfig getIoConfig()
   {
     return null;

@@ -397,7 +397,6 @@ public class ClientCompactionRunnerInfoTest
         40000,
         null,
         2000L,
-        null,
         new SegmentsSplitHintSpec(new HumanReadableBytes(100000L), null),
         partitionsSpec,
         IndexSpec.builder()

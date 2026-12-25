@@ -95,7 +95,6 @@ public class AutoCompactionUpgradeTest extends EmbeddedClusterTestBase
                 null,
                 null,
                 null,
-                null,
                 new MaxSizeSplitHintSpec(null, 1),
                 newPartitionsSpec,
                 null,

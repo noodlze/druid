@@ -83,7 +83,10 @@
         },
         "tuningConfig": {
             "type": "index",
-            "maxRowsPerSegment": 3
+            "partitionsSpec": {
+              "type": "dynamic",
+              "maxRowsPerSegment": 3
+            }
         }
     }
 }

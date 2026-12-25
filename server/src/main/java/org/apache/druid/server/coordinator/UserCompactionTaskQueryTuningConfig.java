@@ -20,9 +20,7 @@
 package org.apache.druid.server.coordinator;
 
 import com.fasterxml.jackson.annotation.JsonCreator;
-import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonProperty;
-import io.netty.util.SuppressForbidden;
 import org.apache.druid.client.indexing.ClientCompactionTaskQueryTuningConfig;
 import org.apache.druid.data.input.SplitHintSpec;
 import org.apache.druid.indexer.partitions.PartitionsSpec;
@@ -37,33 +35,30 @@ public class UserCompactionTaskQueryTuningConfig extends ClientCompactionTaskQue
 {
   @JsonCreator
   public UserCompactionTaskQueryTuningConfig(
-      @JsonProperty("maxRowsInMemory") @Nullable Integer maxRowsInMemory,
-      @JsonProperty("appendableIndexSpec") @Nullable AppendableIndexSpec appendableIndexSpec,
-      @JsonProperty("maxBytesInMemory") @Nullable Long maxBytesInMemory,
-      @JsonProperty("maxTotalRows") @Deprecated @Nullable Long maxTotalRows,
-      @JsonProperty("splitHintSpec") @Nullable SplitHintSpec splitHintSpec,
-      @JsonProperty("partitionsSpec") @Nullable PartitionsSpec partitionsSpec,
-      @JsonProperty("indexSpec") @Nullable IndexSpec indexSpec,
-      @JsonProperty("indexSpecForIntermediatePersists") @Nullable IndexSpec indexSpecForIntermediatePersists,
-      @JsonProperty("maxPendingPersists") @Nullable Integer maxPendingPersists,
-      @JsonProperty("pushTimeout") @Nullable Long pushTimeout,
-      @JsonProperty("segmentWriteOutMediumFactory") @Nullable SegmentWriteOutMediumFactory segmentWriteOutMediumFactory,
-      @JsonProperty("maxNumConcurrentSubTasks") @Nullable Integer maxNumConcurrentSubTasks,
-      @JsonProperty("maxRetry") @Nullable Integer maxRetry,
-      @JsonProperty("taskStatusCheckPeriodMs") @Nullable Long taskStatusCheckPeriodMs,
-      @JsonProperty("chatHandlerTimeout") @Nullable Duration chatHandlerTimeout,
-      @JsonProperty("chatHandlerNumRetries") @Nullable Integer chatHandlerNumRetries,
-      @JsonProperty("maxNumSegmentsToMerge") @Nullable Integer maxNumSegmentsToMerge,
-      @JsonProperty("totalNumMergeTasks") @Nullable Integer totalNumMergeTasks,
-      @JsonProperty("maxColumnsToMerge") @Nullable Integer maxColumnsToMerge
+      @JsonProperty("maxRowsInMemory") @Nullable final Integer maxRowsInMemory,
+      @JsonProperty("appendableIndexSpec") @Nullable final AppendableIndexSpec appendableIndexSpec,
+      @JsonProperty("maxBytesInMemory") @Nullable final Long maxBytesInMemory,
+      @JsonProperty("splitHintSpec") @Nullable final SplitHintSpec splitHintSpec,
+      @JsonProperty("partitionsSpec") @Nullable final PartitionsSpec partitionsSpec,
+      @JsonProperty("indexSpec") @Nullable final IndexSpec indexSpec,
+      @JsonProperty("indexSpecForIntermediatePersists") @Nullable final IndexSpec indexSpecForIntermediatePersists,
+      @JsonProperty("maxPendingPersists") @Nullable final Integer maxPendingPersists,
+      @JsonProperty("pushTimeout") @Nullable final Long pushTimeout,
+      @JsonProperty("segmentWriteOutMediumFactory") @Nullable final SegmentWriteOutMediumFactory segmentWriteOutMediumFactory,
+      @JsonProperty("maxNumConcurrentSubTasks") @Nullable final Integer maxNumConcurrentSubTasks,
+      @JsonProperty("maxRetry") @Nullable final Integer maxRetry,
+      @JsonProperty("taskStatusCheckPeriodMs") @Nullable final Long taskStatusCheckPeriodMs,
+      @JsonProperty("chatHandlerTimeout") @Nullable final Duration chatHandlerTimeout,
+      @JsonProperty("chatHandlerNumRetries") @Nullable final Integer chatHandlerNumRetries,
+      @JsonProperty("maxNumSegmentsToMerge") @Nullable final Integer maxNumSegmentsToMerge,
+      @JsonProperty("totalNumMergeTasks") @Nullable final Integer totalNumMergeTasks,
+      @JsonProperty("maxColumnsToMerge") @Nullable final Integer maxColumnsToMerge
   )
   {
     super(
-        null,
         appendableIndexSpec,
         maxRowsInMemory,
         maxBytesInMemory,
-        maxTotalRows,
         splitHintSpec,
         partitionsSpec,
         indexSpec,
@@ -82,22 +77,12 @@ public class UserCompactionTaskQueryTuningConfig extends ClientCompactionTaskQue
     );
   }
 
-  @Override
-  @Nullable
-  @JsonIgnore
-  public Integer getMaxRowsPerSegment()
-  {
-    throw new UnsupportedOperationException();
-  }
-
-  @SuppressForbidden(reason = "ClientCompactionTaskQueryTuningConfig#getMaxTotalRows")
   public Builder toBuilder()
   {
     return new Builder()
         .maxRowsInMemory(getMaxRowsInMemory())
         .appendableIndexSpec(getAppendableIndexSpec())
         .maxBytesInMemory(getMaxBytesInMemory())
-        .maxTotalRows(getMaxTotalRows())
         .splitHintSpec(getSplitHintSpec())
         .partitionsSpec(getPartitionsSpec())
         .indexSpec(getIndexSpec())
@@ -125,7 +110,6 @@ public class UserCompactionTaskQueryTuningConfig extends ClientCompactionTaskQue
     private Integer maxRowsInMemory;
     private AppendableIndexSpec appendableIndexSpec;
     private Long maxBytesInMemory;
-    private Long maxTotalRows;
     private SplitHintSpec splitHintSpec;
     private PartitionsSpec partitionsSpec;
     private IndexSpec indexSpec;
@@ -157,12 +141,6 @@ public class UserCompactionTaskQueryTuningConfig extends ClientCompactionTaskQue
     public Builder maxBytesInMemory(Long maxBytesInMemory)
     {
       this.maxBytesInMemory = maxBytesInMemory;
-      return this;
-    }
-
-    public Builder maxTotalRows(Long maxTotalRows)
-    {
-      this.maxTotalRows = maxTotalRows;
       return this;
     }
 
@@ -262,7 +240,6 @@ public class UserCompactionTaskQueryTuningConfig extends ClientCompactionTaskQue
           maxRowsInMemory,
           appendableIndexSpec,
           maxBytesInMemory,
-          maxTotalRows,
           splitHintSpec,
           partitionsSpec,
           indexSpec,

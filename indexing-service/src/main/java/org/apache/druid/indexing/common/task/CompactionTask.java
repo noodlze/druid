@@ -299,7 +299,6 @@ public class CompactionTask extends AbstractBatchIndexTask implements PendingSeg
   @VisibleForTesting
   static CompactionTuningConfig getTuningConfig(TuningConfig tuningConfig)
   {
-    // Batch tuning configs already convert legacy row limits into partitionsSpec during construction.
     // Copy the nullable specification so omitted settings keep their existing defaults.
     if (tuningConfig instanceof CompactionTuningConfig) {
       return (CompactionTuningConfig) tuningConfig;
@@ -307,12 +306,10 @@ public class CompactionTask extends AbstractBatchIndexTask implements PendingSeg
       final ParallelIndexTuningConfig parallelIndexTuningConfig = (ParallelIndexTuningConfig) tuningConfig;
       return new CompactionTuningConfig(
           null,
-          null,
           parallelIndexTuningConfig.getAppendableIndexSpec(),
           parallelIndexTuningConfig.getMaxRowsInMemory(),
           parallelIndexTuningConfig.getMaxBytesInMemory(),
           parallelIndexTuningConfig.isSkipBytesInMemoryOverheadCheck(),
-          null,
           parallelIndexTuningConfig.getNumShards(),
           parallelIndexTuningConfig.getSplitHintSpec(),
           parallelIndexTuningConfig.getPartitionsSpec(),
@@ -342,12 +339,10 @@ public class CompactionTask extends AbstractBatchIndexTask implements PendingSeg
       final IndexTuningConfig indexTuningConfig = (IndexTuningConfig) tuningConfig;
       return new CompactionTuningConfig(
           null,
-          null,
           indexTuningConfig.getAppendableIndexSpec(),
           indexTuningConfig.getMaxRowsInMemory(),
           indexTuningConfig.getMaxBytesInMemory(),
           indexTuningConfig.isSkipBytesInMemoryOverheadCheck(),
-          null,
           indexTuningConfig.getNumShards(),
           null,
           indexTuningConfig.getPartitionsSpec(),
@@ -1910,8 +1905,6 @@ public class CompactionTask extends AbstractBatchIndexTask implements PendingSeg
           null,
           null,
           null,
-          null,
-          null,
           0L,
           null
       );
@@ -1919,48 +1912,44 @@ public class CompactionTask extends AbstractBatchIndexTask implements PendingSeg
 
     @JsonCreator
     public CompactionTuningConfig(
-        @JsonProperty("targetPartitionSize") @Deprecated @Nullable Integer targetPartitionSize,
-        @JsonProperty("maxRowsPerSegment") @Deprecated @Nullable Integer maxRowsPerSegment,
-        @JsonProperty("appendableIndexSpec") @Nullable AppendableIndexSpec appendableIndexSpec,
-        @JsonProperty("maxRowsInMemory") @Nullable Integer maxRowsInMemory,
-        @JsonProperty("maxBytesInMemory") @Nullable Long maxBytesInMemory,
-        @JsonProperty("skipBytesInMemoryOverheadCheck") @Nullable Boolean skipBytesInMemoryOverheadCheck,
-        @JsonProperty("maxTotalRows") @Deprecated @Nullable Long maxTotalRows,
-        @JsonProperty("numShards") @Deprecated @Nullable Integer numShards,
-        @JsonProperty("splitHintSpec") @Nullable SplitHintSpec splitHintSpec,
-        @JsonProperty("partitionsSpec") @Nullable PartitionsSpec partitionsSpec,
-        @JsonProperty("indexSpec") @Nullable IndexSpec indexSpec,
-        @JsonProperty("indexSpecForIntermediatePersists") @Nullable IndexSpec indexSpecForIntermediatePersists,
-        @JsonProperty("maxPendingPersists") @Nullable Integer maxPendingPersists,
-        @JsonProperty("forceGuaranteedRollup") @Nullable Boolean forceGuaranteedRollup,
-        @JsonProperty("reportParseExceptions") @Nullable Boolean reportParseExceptions,
-        @JsonProperty("pushTimeout") @Nullable Long pushTimeout,
+        @JsonProperty("targetPartitionSize") @Deprecated @Nullable final Integer targetPartitionSize,
+        @JsonProperty("appendableIndexSpec") @Nullable final AppendableIndexSpec appendableIndexSpec,
+        @JsonProperty("maxRowsInMemory") @Nullable final Integer maxRowsInMemory,
+        @JsonProperty("maxBytesInMemory") @Nullable final Long maxBytesInMemory,
+        @JsonProperty("skipBytesInMemoryOverheadCheck") @Nullable final Boolean skipBytesInMemoryOverheadCheck,
+        @JsonProperty("numShards") @Deprecated @Nullable final Integer numShards,
+        @JsonProperty("splitHintSpec") @Nullable final SplitHintSpec splitHintSpec,
+        @JsonProperty("partitionsSpec") @Nullable final PartitionsSpec partitionsSpec,
+        @JsonProperty("indexSpec") @Nullable final IndexSpec indexSpec,
+        @JsonProperty("indexSpecForIntermediatePersists") @Nullable final IndexSpec indexSpecForIntermediatePersists,
+        @JsonProperty("maxPendingPersists") @Nullable final Integer maxPendingPersists,
+        @JsonProperty("forceGuaranteedRollup") @Nullable final Boolean forceGuaranteedRollup,
+        @JsonProperty("reportParseExceptions") @Nullable final Boolean reportParseExceptions,
+        @JsonProperty("pushTimeout") @Nullable final Long pushTimeout,
         @JsonProperty("segmentWriteOutMediumFactory") @Nullable
-        SegmentWriteOutMediumFactory segmentWriteOutMediumFactory,
-        @JsonProperty("maxNumSubTasks") @Deprecated @Nullable Integer maxNumSubTasks,
-        @JsonProperty("maxNumConcurrentSubTasks") @Nullable Integer maxNumConcurrentSubTasks,
-        @JsonProperty("maxRetry") @Nullable Integer maxRetry,
-        @JsonProperty("taskStatusCheckPeriodMs") @Nullable Long taskStatusCheckPeriodMs,
-        @JsonProperty("chatHandlerTimeout") @Nullable Duration chatHandlerTimeout,
-        @JsonProperty("chatHandlerNumRetries") @Nullable Integer chatHandlerNumRetries,
-        @JsonProperty("maxNumSegmentsToMerge") @Nullable Integer maxNumSegmentsToMerge,
-        @JsonProperty("totalNumMergeTasks") @Nullable Integer totalNumMergeTasks,
-        @JsonProperty("logParseExceptions") @Nullable Boolean logParseExceptions,
-        @JsonProperty("maxParseExceptions") @Nullable Integer maxParseExceptions,
-        @JsonProperty("maxSavedParseExceptions") @Nullable Integer maxSavedParseExceptions,
-        @JsonProperty("maxColumnsToMerge") @Nullable Integer maxColumnsToMerge,
-        @JsonProperty("awaitSegmentAvailabilityTimeoutMillis") @Nullable Long awaitSegmentAvailabilityTimeoutMillis,
-        @JsonProperty("numPersistThreads") @Nullable Integer numPersistThreads
+        final SegmentWriteOutMediumFactory segmentWriteOutMediumFactory,
+        @JsonProperty("maxNumSubTasks") @Deprecated @Nullable final Integer maxNumSubTasks,
+        @JsonProperty("maxNumConcurrentSubTasks") @Nullable final Integer maxNumConcurrentSubTasks,
+        @JsonProperty("maxRetry") @Nullable final Integer maxRetry,
+        @JsonProperty("taskStatusCheckPeriodMs") @Nullable final Long taskStatusCheckPeriodMs,
+        @JsonProperty("chatHandlerTimeout") @Nullable final Duration chatHandlerTimeout,
+        @JsonProperty("chatHandlerNumRetries") @Nullable final Integer chatHandlerNumRetries,
+        @JsonProperty("maxNumSegmentsToMerge") @Nullable final Integer maxNumSegmentsToMerge,
+        @JsonProperty("totalNumMergeTasks") @Nullable final Integer totalNumMergeTasks,
+        @JsonProperty("logParseExceptions") @Nullable final Boolean logParseExceptions,
+        @JsonProperty("maxParseExceptions") @Nullable final Integer maxParseExceptions,
+        @JsonProperty("maxSavedParseExceptions") @Nullable final Integer maxSavedParseExceptions,
+        @JsonProperty("maxColumnsToMerge") @Nullable final Integer maxColumnsToMerge,
+        @JsonProperty("awaitSegmentAvailabilityTimeoutMillis") @Nullable final Long awaitSegmentAvailabilityTimeoutMillis,
+        @JsonProperty("numPersistThreads") @Nullable final Integer numPersistThreads
     )
     {
       super(
           targetPartitionSize,
-          maxRowsPerSegment,
           appendableIndexSpec,
           maxRowsInMemory,
           maxBytesInMemory,
           skipBytesInMemoryOverheadCheck,
-          maxTotalRows,
           numShards,
           splitHintSpec,
           partitionsSpec,
@@ -2001,12 +1990,10 @@ public class CompactionTask extends AbstractBatchIndexTask implements PendingSeg
     {
       return new CompactionTuningConfig(
           null,
-          null,
           getAppendableIndexSpec(),
           getMaxRowsInMemory(),
           getMaxBytesInMemory(),
           isSkipBytesInMemoryOverheadCheck(),
-          null,
           null,
           getSplitHintSpec(),
           partitionsSpec,

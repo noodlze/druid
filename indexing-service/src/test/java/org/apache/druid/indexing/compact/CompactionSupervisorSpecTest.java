@@ -35,6 +35,7 @@ import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentMatchers;
 import org.mockito.Mockito;
 
+import java.io.IOException;
 import java.util.Collections;
 
 public class CompactionSupervisorSpecTest
@@ -123,6 +124,20 @@ public class CompactionSupervisorSpecTest
         scheduler
     );
     validSpec.validateSpec();
+  }
+
+  @Test
+  public void testStoredLegacySpecIsRejectedOnLoad()
+  {
+    final IOException exception = Assertions.assertThrows(
+        IOException.class,
+        () -> OBJECT_MAPPER.readValue(
+            "{\"type\":\"autocompact\",\"spec\":{\"dataSource\":\"wiki\",\"maxRowsPerSegment\":100}}",
+            SupervisorSpec.class
+        )
+    );
+    Assertions.assertTrue(exception.getMessage().contains("is no longer supported"));
+    Mockito.verifyNoInteractions(scheduler);
   }
 
   @Test

@@ -2075,7 +2075,6 @@ public class CompactSegmentsTest
         null,
         null,
         null,
-        null,
         partitionsSpec,
         null,
         null,

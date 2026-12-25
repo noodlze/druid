@@ -251,7 +251,7 @@ The `tuningConfig` is optional. Druid uses default parameters if `tuningConfig` 
 
 The following table lists the properties of a `tuningConfig` object:
 
-The legacy `tuningConfig.maxRowsPerSegment` and `tuningConfig.maxTotalRows` properties remain supported in this release but will be removed in a future release. Update task specifications and configuration-generating tools to use `tuningConfig.partitionsSpec`. Batch ingestion converts legacy fields during configuration construction, and an explicitly supplied `partitionsSpec` takes precedence.
+Druid rejects non-null `tuningConfig.maxRowsPerSegment` and `tuningConfig.maxTotalRows` values in submitted and saved task specifications. Null values are treated as omitted. Use `tuningConfig.partitionsSpec` instead. Before upgrading, migrate saved specifications and let affected tasks finish; see the [upgrade notes](../release-info/upgrade-notes.md#legacy-batch-ingestion-and-compaction-row-limits).
 
 For example, configure a dynamic partitioning row limit in `tuningConfig` as follows:
 
@@ -272,8 +272,8 @@ For example, configure a dynamic partitioning row limit in `tuningConfig` as fol
 |`maxRowsInMemory`|Determines when Druid should perform intermediate persists to disk. Normally you don't need to set this. Depending on the nature of your data, if rows are short in terms of bytes. For example, you may not want to store a million rows in memory. In this case, set this value.|1000000|no|
 |`maxBytesInMemory`|Use to determine when Druid should perform intermediate persists to disk. Normally Druid computes this internally and you don't need to set it. This value represents number of bytes to aggregate in heap memory before persisting. This is based on a rough estimate of memory usage and not actual usage. The maximum heap memory usage for indexing is `maxBytesInMemory * (2 + maxPendingPersists)`. Note that `maxBytesInMemory` also includes heap usage of artifacts created from intermediary persists. This means that after every persist, the amount of `maxBytesInMemory` until next persist will decrease. Tasks fail when the sum of bytes of all intermediary persisted artifacts exceeds `maxBytesInMemory`.|1/6 of max JVM memory|no|
 |`maxColumnsToMerge`|Limit of the number of segments to merge in a single phase when merging segments for publishing. This limit affects the total number of columns present in a set of segments to merge. If the limit is exceeded, segment merging occurs in multiple phases. Druid merges at least 2 segments per phase, regardless of this setting.|-1 (unlimited)|no|
-|`maxRowsPerSegment`|Deprecated. Configure segment row counts through `partitionsSpec` instead. See [Dynamic partitioning](#dynamic-partitioning) and [Hash-based partitioning](#hash-based-partitioning) for the supported properties.|5000000|no|
-|`maxTotalRows`|Deprecated. Use `partitionsSpec.maxTotalRows` for dynamic partitioning instead. Total number of rows in segments waiting to be pushed. Used to determine when intermediate pushing should occur.|20000000|no|
+|`maxRowsPerSegment`|Removed from new submissions. Configure segment row counts through `partitionsSpec` instead. See [Dynamic partitioning](#dynamic-partitioning) and [Hash-based partitioning](#hash-based-partitioning) for the supported properties.|5000000|no|
+|`maxTotalRows`|Removed from new submissions. Use `partitionsSpec.maxTotalRows` for dynamic partitioning instead. Total number of rows in segments waiting to be pushed. Used to determine when intermediate pushing should occur.|20000000|no|
 |`numShards`|Deprecated. Use `partitionsSpec` instead. Directly specify the number of shards to create when using a `hashed` `partitionsSpec`. If this is specified and `intervals` is specified in the `granularitySpec`, the index task can skip the determine intervals/partitions pass through the data.|null|no|
 |`splitHintSpec`|Hint to control the amount of data that each first phase task reads. Druid may ignore the hint depending on the implementation of the input source. See [Split hint spec](#split-hint-spec) for more details.|size-based split hint spec|no|
 |`partitionsSpec`|Defines how to partition data in each timeChunk, see [PartitionsSpec](#partitionsspec).|`dynamic` if `forceGuaranteedRollup` = false, `hashed` or `single_dim` if `forceGuaranteedRollup` = true|no|
@@ -668,10 +668,10 @@ The returned result contains the worker task spec, a current task status if exis
       "tuningConfig": {
         "type": "index_parallel",
         "partitionsSpec": {
-          "type": "dynamic"
+          "type": "dynamic",
+          "maxTotalRows": 20000000
         },
         "maxRowsInMemory": 1000000,
-        "maxTotalRows": 20000000,
         "numShards": null,
         "indexSpec": {
           "bitmap": {

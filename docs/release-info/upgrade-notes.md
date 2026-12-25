@@ -32,7 +32,7 @@ For the full release notes for a specific version, see the [releases page](https
 
 #### Legacy batch ingestion and compaction row limits
 
-The legacy row-limit properties listed below are deprecated and will be removed in a future release. This applies to automatic compaction, native batch ingestion, and manual compaction. Existing JSON configurations and public Java APIs remain supported in this release. Use `tuningConfig.partitionsSpec` instead:
+Automatic compaction, native batch ingestion, and manual compaction reject non-null values for the legacy row-limit properties listed below, including in records read from the metadata database. Null values are treated as omitted. Use `tuningConfig.partitionsSpec` instead:
 
 | Legacy property | Replacement |
 |---|---|
@@ -41,11 +41,17 @@ The legacy row-limit properties listed below are deprecated and will be removed 
 | Batch ingestion and manual compaction: `tuningConfig.maxRowsPerSegment` with hash partitioning | `tuningConfig.partitionsSpec.targetRowsPerSegment` |
 | `tuningConfig.maxTotalRows` | `tuningConfig.partitionsSpec.maxTotalRows` |
 
-Keep `maxTotalRows` omitted if it was not explicitly configured. MSQ compaction does not support setting this property. An explicitly supplied `tuningConfig.partitionsSpec` takes precedence over the legacy properties.
+Keep `maxTotalRows` omitted if it was not explicitly configured. MSQ compaction does not support setting this property. If both forms are present, retain the explicit `tuningConfig.partitionsSpec` and remove the legacy properties.
 
-Automatic compaction now converts legacy row limits to `partitionsSpec` when loading configurations. This can change compaction fingerprints. Detailed settings comparisons avoid unnecessary compaction when the previous settings are available. During a rolling upgrade, an old-version Overlord can unnecessarily compact segments carrying new fingerprints if the stored configuration still uses legacy properties. Suspend affected compaction supervisors until all Overlords have been upgraded.
+Migrating legacy automatic compaction configurations to `partitionsSpec` can change compaction fingerprints. Detailed settings comparisons avoid unnecessary compaction when the previous settings are available. Suspend affected compaction supervisors during a rolling upgrade to avoid unnecessary compaction by old-version Overlords.
 
-Batch ingestion and manual compaction already convert legacy fields during configuration construction. Their default limits are unchanged. See [Configure row limits](../data-management/automatic-compaction.md#configure-row-limits) and [Native batch ingestion tuning configuration](../ingestion/native-batch.md#tuningconfig) for details.
+The deprecated row-limit getters, setters, and constructor arguments on automatic-compaction configuration classes are removed. Batch and manual-compaction constructors now take `partitionsSpec` instead of the legacy row-limit arguments. The row-limit methods required by the ingestion engine remain available but are no longer serialized as legacy JSON properties. Java callers must rebuild against the updated APIs.
+
+Before upgrading, migrate saved automatic compaction configurations and supervisor specifications using the previous version. Let batch-ingestion and manual-compaction tasks with legacy settings finish. Update scripts, templates, and saved task specifications as well. Verify that the stored records use the modern form: exporting and resubmitting an equivalent configuration does not guarantee that Druid rewrites it.
+
+There is no compatibility reader or automatic metadata rewrite. Records that still use legacy properties can prevent loading the shared compaction configuration, restoring supervisors or tasks, and reading task or supervisor history. Affected compaction configuration APIs can fail before an update or delete takes effect. Historical records must also be migrated or retired if they will be read after upgrading. Migration tooling and a supported procedure for historical records are prerequisites for deploying this prototype.
+
+The default limits for modern batch-ingestion and manual-compaction configurations are unchanged. See [Configure row limits](../data-management/automatic-compaction.md#configure-row-limits) and [Native batch ingestion tuning configuration](../ingestion/native-batch.md#tuningconfig) for details.
 
 [#21275](https://github.com/apache/druid/pull/21275)
 

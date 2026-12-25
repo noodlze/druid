@@ -20,6 +20,8 @@
 package org.apache.druid.indexing.common.task;
 
 import org.apache.druid.data.input.SplitHintSpec;
+import org.apache.druid.indexer.partitions.DynamicPartitionsSpec;
+import org.apache.druid.indexer.partitions.HashedPartitionsSpec;
 import org.apache.druid.indexer.partitions.PartitionsSpec;
 import org.apache.druid.indexing.common.task.batch.parallel.ParallelIndexTuningConfig;
 import org.apache.druid.segment.IndexSpec;
@@ -302,6 +304,25 @@ public abstract class TuningConfigBuilder<Self extends TuningConfigBuilder<Self,
     return new Index();
   }
 
+  protected PartitionsSpec resolvePartitionsSpec()
+  {
+    if (targetPartitionSize != null && maxRowsPerSegment != null) {
+      throw new IllegalArgumentException("Can't use targetPartitionSize and maxRowsPerSegment together");
+    }
+    if (partitionsSpec != null) {
+      return partitionsSpec;
+    }
+    final Integer rowsPerSegment = maxRowsPerSegment == null ? targetPartitionSize : maxRowsPerSegment;
+    if (Boolean.TRUE.equals(forceGuaranteedRollup)) {
+      return rowsPerSegment == null && numShards == null
+             ? null
+             : new HashedPartitionsSpec(rowsPerSegment, numShards, null);
+    }
+    return rowsPerSegment == null && maxTotalRows == null
+           ? null
+           : new DynamicPartitionsSpec(rowsPerSegment, maxTotalRows);
+  }
+
   public static class Index extends TuningConfigBuilder<Index, IndexTask.IndexTuningConfig>
   {
     @Override
@@ -309,16 +330,14 @@ public abstract class TuningConfigBuilder<Self extends TuningConfigBuilder<Self,
     {
       return new IndexTask.IndexTuningConfig(
           targetPartitionSize,
-          maxRowsPerSegment,
           appendableIndexSpec,
           maxRowsInMemory,
           maxBytesInMemory,
           skipBytesInMemoryOverheadCheck,
-          maxTotalRows,
           null,
           numShards,
           null,
-          partitionsSpec,
+          resolvePartitionsSpec(),
           indexSpec,
           indexSpecForIntermediatePersists,
           maxPendingPersists,
@@ -344,15 +363,13 @@ public abstract class TuningConfigBuilder<Self extends TuningConfigBuilder<Self,
     {
       return new ParallelIndexTuningConfig(
           targetPartitionSize,
-          maxRowsPerSegment,
           appendableIndexSpec,
           maxRowsInMemory,
           maxBytesInMemory,
           skipBytesInMemoryOverheadCheck,
-          maxTotalRows,
           numShards,
           splitHintSpec,
-          partitionsSpec,
+          resolvePartitionsSpec(),
           indexSpec,
           indexSpecForIntermediatePersists,
           maxPendingPersists,
@@ -386,15 +403,13 @@ public abstract class TuningConfigBuilder<Self extends TuningConfigBuilder<Self,
     {
       return new CompactionTask.CompactionTuningConfig(
           targetPartitionSize,
-          maxRowsPerSegment,
           appendableIndexSpec,
           maxRowsInMemory,
           maxBytesInMemory,
           skipBytesInMemoryOverheadCheck,
-          maxTotalRows,
           numShards,
           splitHintSpec,
-          partitionsSpec,
+          resolvePartitionsSpec(),
           indexSpec,
           indexSpecForIntermediatePersists,
           maxPendingPersists,

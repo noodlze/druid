@@ -27,6 +27,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.introspect.AnnotationIntrospectorPair;
 import com.fasterxml.jackson.databind.jsontype.NamedType;
 import com.fasterxml.jackson.databind.module.SimpleModule;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.google.common.base.Preconditions;
 import com.google.common.base.Supplier;
 import com.google.common.collect.ImmutableList;
@@ -174,6 +175,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.extension.RegisterExtension;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentMatchers;
 import org.mockito.Mockito;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -708,6 +711,24 @@ public class CompactionTaskTest
         .build();
 
     Assertions.assertTrue(task.getInputSourceResources().isEmpty());
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"index", "index_parallel", "compaction"})
+  public void testStoredLegacyTaskIsRejectedOnLoad(final String tuningType) throws IOException
+  {
+    final ObjectMapper mapper = new DefaultObjectMapper((DefaultObjectMapper) OBJECT_MAPPER);
+    final CompactionTask original = new Builder(DATA_SOURCE, segmentCacheManagerFactory).segments(SEGMENTS).build();
+    final ObjectNode json = mapper.valueToTree(original);
+    json.set("tuningConfig", mapper.createObjectNode()
+                                 .put("type", tuningType)
+                                 .put("maxRowsPerSegment", 100)
+                                 .put("maxTotalRows", 1000));
+    final IOException exception = Assertions.assertThrows(
+        IOException.class,
+        () -> mapper.treeToValue(json, CompactionTask.class)
+    );
+    Assertions.assertTrue(exception.getMessage().contains("is no longer supported"));
   }
 
   @Test

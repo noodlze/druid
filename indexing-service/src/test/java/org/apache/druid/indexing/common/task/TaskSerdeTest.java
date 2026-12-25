@@ -110,7 +110,7 @@ public class TaskSerdeTest
     Assertions.assertNull(getMaxRowsPerSegment(tuningConfig));
 
     tuningConfig = jsonMapper.readValue(
-        "{\"type\":\"index\", \"maxRowsPerSegment\":10}",
+        "{\"type\":\"index\", \"partitionsSpec\":{\"type\":\"dynamic\",\"maxRowsPerSegment\":10}}",
         IndexTask.IndexTuningConfig.class
     );
 

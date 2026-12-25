@@ -1355,12 +1355,10 @@ public class ParallelIndexSupervisorTask extends AbstractBatchIndexTask
   {
     return new IndexTuningConfig(
         null,
-        null,
         tuningConfig.getAppendableIndexSpec(),
         tuningConfig.getMaxRowsInMemory(),
         tuningConfig.getMaxBytesInMemory(),
         tuningConfig.isSkipBytesInMemoryOverheadCheck(),
-        null,
         null,
         null,
         null,

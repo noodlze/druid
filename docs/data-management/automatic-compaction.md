@@ -104,16 +104,18 @@ Use `tuningConfig.partitionsSpec` to configure output segment sizes. For example
 }
 ```
 
-The legacy top-level `maxRowsPerSegment` and `tuningConfig.maxTotalRows` properties are deprecated and will be removed in a future release. Replace them as follows:
+Automatic compaction configurations reject non-null values for the top-level `maxRowsPerSegment` and `tuningConfig.maxTotalRows` properties. Null values are treated as omitted. Use the following replacements:
 
 | Legacy property | Replacement |
 |---|---|
 | `maxRowsPerSegment` | `tuningConfig.partitionsSpec.maxRowsPerSegment` |
 | `tuningConfig.maxTotalRows` | `tuningConfig.partitionsSpec.maxTotalRows` |
 
-Move `maxTotalRows` only if it was explicitly configured. If it was omitted, continue to omit it to preserve the compaction engine's default. MSQ compaction does not support setting `maxTotalRows`. An explicitly supplied `tuningConfig.partitionsSpec` takes precedence over the legacy properties.
+Move `maxTotalRows` only if it was explicitly configured. If it was omitted, continue to omit it to preserve the compaction engine's default. MSQ compaction does not support setting `maxTotalRows`. If both forms are present, retain the explicit `tuningConfig.partitionsSpec` and remove the legacy properties before upgrading.
 
-Update saved compaction configurations and configuration-generating scripts before upgrading to a release that removes legacy support. Legacy JSON and the deprecated Java APIs remain supported in this release.
+Druid rejects non-null legacy properties in both submitted configurations and saved records. Migrate saved configurations, supervisor specifications, scripts, and templates before upgrading. Legacy records are not converted when loaded. A shared compaction configuration that still uses legacy properties can prevent configuration reads, updates, and deletes; see the [upgrade notes](../release-info/upgrade-notes.md#legacy-batch-ingestion-and-compaction-row-limits).
+
+Native batch ingestion and manual compaction also reject non-null `tuningConfig.maxRowsPerSegment` and `tuningConfig.maxTotalRows` values, including in saved tasks. Let affected tasks finish before upgrading.
 
 ### Take the schema from the catalog
 

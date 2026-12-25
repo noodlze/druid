@@ -75,10 +75,6 @@ public interface DataSourceCompactionConfig
 
   long getInputSegmentSizeBytes();
 
-  @Deprecated
-  @Nullable
-  Integer getMaxRowsPerSegment();
-
   Period getSkipOffsetFromLatest();
 
   /**

@@ -22,10 +22,8 @@ package org.apache.druid.indexing.common.task;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.introspect.AnnotationIntrospectorPair;
 import com.fasterxml.jackson.databind.jsontype.NamedType;
-import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
-import io.netty.util.SuppressForbidden;
 import org.apache.druid.client.coordinator.CoordinatorClient;
 import org.apache.druid.client.coordinator.NoopCoordinatorClient;
 import org.apache.druid.client.indexing.ClientCompactionIOConfig;
@@ -68,8 +66,6 @@ import org.apache.druid.segment.realtime.ChatHandlerProvider;
 import org.apache.druid.segment.realtime.appenderator.AppenderatorsManager;
 import org.apache.druid.segment.transform.CompactionTransformSpec;
 import org.apache.druid.segment.writeout.TmpFileSegmentWriteOutMediumFactory;
-import org.apache.druid.server.coordinator.InlineSchemaDataSourceCompactionConfig;
-import org.apache.druid.server.coordinator.UserCompactionTaskQueryTuningConfig;
 import org.apache.druid.server.lookup.cache.LookupLoadingSpec;
 import org.apache.druid.server.security.AuthTestUtils;
 import org.apache.druid.server.security.AuthorizerMapper;
@@ -77,7 +73,7 @@ import org.joda.time.Duration;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import javax.annotation.Nullable;
 
@@ -112,53 +108,14 @@ public class ClientCompactionTaskQuerySerdeTest
   private static final SegmentsSplitHintSpec SEGMENTS_SPLIT_HINT_SPEC = new SegmentsSplitHintSpec(new HumanReadableBytes(100000L), 10);
 
   @ParameterizedTest
-  @CsvSource(value = {
-      "5000000, null",
-      "5000000, 20000000",
-      "null, 20000000",
-      "-1, null",
-      "5000000, -1",
-      "null, null"
-  }, nullValues = "null")
-  @SuppressForbidden(reason = "ClientCompactionTaskQueryTuningConfig#getMaxRowsPerSegment")
-  public void testEarlyLegacyPartitionConversionPreservesNativeExecution(
-      final Integer maxRowsPerSegment,
-      final Long maxTotalRows
-  )
+  @ValueSource(strings = {"\"maxRowsPerSegment\":100", "\"maxTotalRows\":1000"})
+  public void testClientRejectsLegacyTaskRowLimits(final String settings)
   {
-    final UserCompactionTaskQueryTuningConfig tuningConfig = UserCompactionTaskQueryTuningConfig.builder()
-        .maxTotalRows(maxTotalRows)
-        .maxRowsInMemory(12345)
-        .maxNumConcurrentSubTasks(3)
-        .build();
-    final ObjectNode legacyTuningJson = MAPPER.valueToTree(tuningConfig);
-    legacyTuningJson.put("maxRowsPerSegment", maxRowsPerSegment);
-    final ObjectNode legacyConfigJson = MAPPER.createObjectNode().put("dataSource", "dataSource")
-        .put("maxRowsPerSegment", maxRowsPerSegment);
-    legacyConfigJson.set("tuningConfig", MAPPER.valueToTree(tuningConfig));
-    final InlineSchemaDataSourceCompactionConfig config = MAPPER.convertValue(
-        legacyConfigJson,
-        InlineSchemaDataSourceCompactionConfig.class
+    final IOException exception = Assertions.assertThrows(
+        IOException.class,
+        () -> MAPPER.readValue("{" + settings + "}", ClientCompactionTaskQueryTuningConfig.class)
     );
-    final ClientCompactionTaskQueryTuningConfig modernClientConfig = ClientCompactionTaskQueryTuningConfig.from(config);
-    Assertions.assertEquals(maxRowsPerSegment, modernClientConfig.getMaxRowsPerSegment());
-    final CompactionTask.CompactionTuningConfig legacyTaskConfig = CompactionTask.getTuningConfig(
-        MAPPER.convertValue(legacyTuningJson, ParallelIndexTuningConfig.class)
-    );
-    final CompactionTask.CompactionTuningConfig modernTaskConfig = CompactionTask.getTuningConfig(
-        MAPPER.convertValue(modernClientConfig, ParallelIndexTuningConfig.class)
-    );
-    Assertions.assertEquals(legacyTaskConfig, modernTaskConfig);
-
-    final CompactionTask.CompactionTuningConfig legacyExecutionConfig =
-        new NativeCompactionRunner.PartitionConfigurationManager(legacyTaskConfig).computeTuningConfig();
-    final CompactionTask.CompactionTuningConfig modernExecutionConfig =
-        new NativeCompactionRunner.PartitionConfigurationManager(modernTaskConfig).computeTuningConfig();
-    Assertions.assertEquals(legacyExecutionConfig, modernExecutionConfig);
-    Assertions.assertEquals(
-        maxTotalRows == null || maxTotalRows == -1L ? Long.MAX_VALUE : maxTotalRows,
-        ((DynamicPartitionsSpec) modernExecutionConfig.getPartitionsSpec()).getMaxTotalRows()
-    );
+    Assertions.assertTrue(exception.getMessage().contains("is no longer supported"));
   }
 
   @Test
@@ -443,11 +400,9 @@ public class ClientCompactionTaskQuerySerdeTest
             new ClientCompactionIntervalSpec(Intervals.of("2019/2020"), "testSha256OfSortedSegmentIds"), true
         ),
         new ClientCompactionTaskQueryTuningConfig(
-            100,
             new OnheapIncrementalIndex.Spec(true),
             40000,
             2000L,
-            30000L,
             SEGMENTS_SPLIT_HINT_SPEC,
             DYNAMIC_PARTITIONS_SPEC,
             INDEX_SPEC,

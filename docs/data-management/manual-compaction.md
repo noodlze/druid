@@ -65,7 +65,7 @@ You can perform manual compaction where you submit a one-time compaction task fo
 
 To control the number of result segments per time chunk, set [`tuningConfig.partitionsSpec.maxRowsPerSegment`](../ingestion/native-batch.md#partitionsspec) or [`tuningConfig.partitionsSpec.numShards`](../ingestion/native-batch.md#partitionsspec).
 
-The legacy `tuningConfig.maxRowsPerSegment` and `tuningConfig.maxTotalRows` properties remain supported in this release but will be removed in a future release. Use `tuningConfig.partitionsSpec` instead. Manual compaction uses the same legacy-field conversion as native batch ingestion.
+Druid rejects non-null `tuningConfig.maxRowsPerSegment` and `tuningConfig.maxTotalRows` values in submitted and saved task specifications. Null values are treated as omitted. Use `tuningConfig.partitionsSpec` instead. Migrate saved specifications and let affected tasks finish before upgrading; see the [upgrade notes](../release-info/upgrade-notes.md#legacy-batch-ingestion-and-compaction-row-limits).
 
 :::info
  You can run multiple compaction tasks in parallel. For example, if you want to compact the data for a year, you are not limited to running a single task for the entire year. You can run 12 compaction tasks with month-long intervals.

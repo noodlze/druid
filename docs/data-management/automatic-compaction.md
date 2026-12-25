@@ -104,16 +104,18 @@ Use `tuningConfig.partitionsSpec` to configure output segment sizes. For example
 }
 ```
 
-The legacy top-level `maxRowsPerSegment` and `tuningConfig.maxTotalRows` properties are deprecated and will be removed in a future release. Replace them as follows:
+Automatic compaction continues to accept the legacy top-level `maxRowsPerSegment` and `tuningConfig.maxTotalRows` properties in both submitted configurations and saved records. Non-null values produce a deprecation warning. Use the following replacements:
 
 | Legacy property | Replacement |
 |---|---|
 | `maxRowsPerSegment` | `tuningConfig.partitionsSpec.maxRowsPerSegment` |
 | `tuningConfig.maxTotalRows` | `tuningConfig.partitionsSpec.maxTotalRows` |
 
-Move `maxTotalRows` only if it was explicitly configured. If it was omitted, continue to omit it to preserve the compaction engine's default. MSQ compaction does not support setting `maxTotalRows`. An explicitly supplied `tuningConfig.partitionsSpec` takes precedence over the legacy properties.
+Move `maxTotalRows` only if it was explicitly configured. If it was omitted, continue to omit it to preserve the compaction engine's default. MSQ compaction does not support setting `maxTotalRows`. When reading a saved legacy configuration, an explicitly supplied `tuningConfig.partitionsSpec` takes precedence over the legacy properties.
 
-Update saved compaction configurations and configuration-generating scripts before upgrading to a release that removes legacy support. Legacy JSON and the deprecated Java APIs remain supported in this release.
+Druid converts valid legacy limits while reading JSON and uses `partitionsSpec` internally. Valid configurations serialize using the modern form; historical records are not rewritten in bulk. Invalid stored legacy limits remain readable so operators can repair or delete the configuration, but fail validation and cannot be used for compaction. Update scripts, templates, and other tools to use `tuningConfig.partitionsSpec`.
+
+Native batch ingestion and manual compaction also accept legacy row-limit JSON and convert it to `partitionsSpec` while reading task specifications.
 
 ### Take the schema from the catalog
 

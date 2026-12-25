@@ -1453,7 +1453,7 @@ public class CompactionStatusTest
   {
     return new UserCompactionTaskQueryTuningConfig(
         null,
-        null, null, null, null, partitionsSpec, indexSpec, null, null,
+        null, null, null, partitionsSpec, indexSpec, null, null,
         null, null, null, null, null, null, null, null, null, null
     );
   }

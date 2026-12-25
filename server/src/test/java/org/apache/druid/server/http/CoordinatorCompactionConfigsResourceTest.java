@@ -28,6 +28,7 @@ import org.apache.druid.audit.AuditManager;
 import org.apache.druid.common.config.ConfigManager;
 import org.apache.druid.common.config.JacksonConfigManager;
 import org.apache.druid.common.config.TestConfigManagerConfig;
+import org.apache.druid.error.DruidException;
 import org.apache.druid.error.ErrorResponse;
 import org.apache.druid.indexer.CompactionEngine;
 import org.apache.druid.indexer.partitions.DynamicPartitionsSpec;
@@ -53,6 +54,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
 import org.mockito.Mockito;
@@ -64,6 +66,7 @@ import org.skife.jdbi.v2.Handle;
 import javax.annotation.Nullable;
 import javax.servlet.http.HttpServletRequest;
 import javax.ws.rs.core.Response;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
@@ -229,37 +232,70 @@ public class CoordinatorCompactionConfigsResourceTest
     Assertions.assertEquals(originalDatasourceConfig, fullCompactionConfig.getCompactionConfigs().get(0));
   }
 
-  @Test
-  public void testUpdatePersistsExplicitPartitionsSpecEquivalentToLegacyLimit() throws Exception
+  @ParameterizedTest
+  @ValueSource(strings = {
+      "\"maxRowsPerSegment\":100",
+      "\"tuningConfig\":{\"maxTotalRows\":1000}",
+      "\"maxRowsPerSegment\":100,\"tuningConfig\":{\"partitionsSpec\":{\"type\":\"dynamic\",\"maxRowsPerSegment\":200}}"
+  })
+  public void testLegacyRowLimitsAreAcceptedAndNormalizedOnWrite(final String legacyLimit) throws Exception
   {
-    final InlineSchemaDataSourceCompactionConfig legacyConfig = OBJECT_MAPPER.readValue(
-        "{\"dataSource\":\"wiki\",\"maxRowsPerSegment\":100}",
+    final InlineSchemaDataSourceCompactionConfig config = OBJECT_MAPPER.readValue(
+        "{\"dataSource\":\"wiki\"," + legacyLimit + "}",
         InlineSchemaDataSourceCompactionConfig.class
     );
-    verifyStatus(
-        Response.Status.OK,
-        resource.addOrUpdateDatasourceCompactionConfig(legacyConfig, mockHttpServletRequest)
+    verifyStatus(Response.Status.OK, resource.addOrUpdateDatasourceCompactionConfig(config, mockHttpServletRequest));
+    final InlineSchemaDataSourceCompactionConfig fetched = verifyAndGetPayload(
+        resource.getDatasourceCompactionConfig("wiki"), InlineSchemaDataSourceCompactionConfig.class
     );
+    Assertions.assertEquals(config, fetched);
+    Assertions.assertFalse(OBJECT_MAPPER.valueToTree(fetched).has("maxRowsPerSegment"));
+    Assertions.assertFalse(OBJECT_MAPPER.valueToTree(fetched).path("tuningConfig").has("maxTotalRows"));
+  }
 
-    final InlineSchemaDataSourceCompactionConfig explicitConfig = OBJECT_MAPPER.readValue(
-        "{\"dataSource\":\"wiki\",\"maxRowsPerSegment\":100,"
-        + "\"tuningConfig\":{\"partitionsSpec\":{\"type\":\"dynamic\",\"maxRowsPerSegment\":100}}}",
+  @ParameterizedTest
+  @ValueSource(strings = {
+      "\"maxRowsPerSegment\":null",
+      "\"tuningConfig\":{\"maxTotalRows\":null}",
+      "\"maxRowsPerSegment\":null,\"tuningConfig\":{\"maxTotalRows\":null,"
+      + "\"partitionsSpec\":{\"type\":\"dynamic\",\"maxRowsPerSegment\":100}}"
+  })
+  public void testExportedNullLegacyFieldsAreAccepted(final String settings) throws Exception
+  {
+    final InlineSchemaDataSourceCompactionConfig config = OBJECT_MAPPER.readValue(
+        "{\"dataSource\":\"wiki\"," + settings + "}",
         InlineSchemaDataSourceCompactionConfig.class
     );
-    Assertions.assertEquals(legacyConfig.getTuningConfig(), explicitConfig.getTuningConfig());
-    verifyStatus(
-        Response.Status.OK,
-        resource.addOrUpdateDatasourceCompactionConfig(explicitConfig, mockHttpServletRequest)
+    verifyStatus(Response.Status.OK, resource.addOrUpdateDatasourceCompactionConfig(config, mockHttpServletRequest));
+    final InlineSchemaDataSourceCompactionConfig fetched = verifyAndGetPayload(
+        resource.getDatasourceCompactionConfig("wiki"), InlineSchemaDataSourceCompactionConfig.class
     );
+    Assertions.assertEquals(config, fetched);
+    Assertions.assertFalse(OBJECT_MAPPER.valueToTree(fetched).has("maxRowsPerSegment"));
+    Assertions.assertFalse(OBJECT_MAPPER.valueToTree(fetched).path("tuningConfig").has("maxTotalRows"));
+  }
 
-    final InlineSchemaDataSourceCompactionConfig fetchedConfig = verifyAndGetPayload(
-        resource.getDatasourceCompactionConfig("wiki"),
-        InlineSchemaDataSourceCompactionConfig.class
+  @Test
+  public void testStoredLegacyLimitCanBeReadAndUpdatedWithPartitionsSpec() throws Exception
+  {
+    configManager.storeConfig(
+        "{\"compactionConfigs\":[{\"dataSource\":\"wiki\",\"maxRowsPerSegment\":100}]}"
     );
-    Assertions.assertEquals(
-        OBJECT_MAPPER.valueToTree(explicitConfig),
-        OBJECT_MAPPER.valueToTree(fetchedConfig)
+    final InlineSchemaDataSourceCompactionConfig fetched = verifyAndGetPayload(
+        resource.getDatasourceCompactionConfig("wiki"), InlineSchemaDataSourceCompactionConfig.class
     );
+    Assertions.assertEquals(new DynamicPartitionsSpec(100, null), fetched.getTuningConfig().getPartitionsSpec());
+    Assertions.assertFalse(OBJECT_MAPPER.valueToTree(fetched).has("maxRowsPerSegment"));
+    final InlineSchemaDataSourceCompactionConfig copied = fetched.toBuilder().withTaskPriority(50).build();
+    verifyStatus(Response.Status.OK, resource.addOrUpdateDatasourceCompactionConfig(copied, mockHttpServletRequest));
+    final InlineSchemaDataSourceCompactionConfig updated = fetched.toBuilder()
+        .withTuningConfig(fetched.getTuningConfig().toBuilder().partitionsSpec(new DynamicPartitionsSpec(200, null)).build())
+        .build();
+    verifyStatus(Response.Status.OK, resource.addOrUpdateDatasourceCompactionConfig(updated, mockHttpServletRequest));
+    final InlineSchemaDataSourceCompactionConfig reloaded = verifyAndGetPayload(
+        resource.getDatasourceCompactionConfig("wiki"), InlineSchemaDataSourceCompactionConfig.class
+    );
+    Assertions.assertEquals(new DynamicPartitionsSpec(200, null), reloaded.getTuningConfig().getPartitionsSpec());
   }
 
   @Test
@@ -294,17 +330,16 @@ public class CoordinatorCompactionConfigsResourceTest
   }
 
   @ParameterizedTest
-  @ValueSource(booleans = {false, true})
-  public void testStoredInvalidLegacyLimitDoesNotBlockUpdates(final boolean deleteInvalidConfig) throws Exception
+  @CsvSource({"false, maxRowsPerSegment", "true, maxRowsPerSegment", "false, maxTotalRows", "true, maxTotalRows"})
+  public void testStoredInvalidLegacyLimitDoesNotBlockUpdates(
+      final boolean deleteInvalidConfig,
+      final String property
+  ) throws Exception
   {
-    final DruidCompactionConfig storedConfig = OBJECT_MAPPER.readValue(
-        "{\"compactionConfigs\":[{\"dataSource\":\"invalid\",\"maxRowsPerSegment\":0}]}",
-        DruidCompactionConfig.class
-    );
-    Assertions.assertTrue(configManager.getAndUpdateCompactionConfig(
-        ignored -> storedConfig,
-        new AuditInfo("test", "test", "legacy configuration", "127.0.0.1")
-    ).isOk());
+    final String legacyLimit = "maxRowsPerSegment".equals(property)
+                               ? "\"maxRowsPerSegment\":0"
+                               : "\"tuningConfig\":{\"maxTotalRows\":0}";
+    configManager.storeConfig("{\"compactionConfigs\":[{\"dataSource\":\"invalid\"," + legacyLimit + "}]}");
 
     final InlineSchemaDataSourceCompactionConfig healthyConfig = InlineSchemaDataSourceCompactionConfig.builder()
         .forDataSource(TestDataSource.WIKI)
@@ -324,14 +359,20 @@ public class CoordinatorCompactionConfigsResourceTest
         resource.getDatasourceCompactionConfig("invalid"),
         InlineSchemaDataSourceCompactionConfig.class
     );
-    Assertions.assertEquals(0, OBJECT_MAPPER.valueToTree(invalidConfig).get("maxRowsPerSegment").intValue());
+    Assertions.assertEquals(
+        0,
+        OBJECT_MAPPER.valueToTree(invalidConfig).at(
+            "maxRowsPerSegment".equals(property) ? "/maxRowsPerSegment" : "/tuningConfig/maxTotalRows"
+        ).intValue()
+    );
+    Assertions.assertThrows(DruidException.class, invalidConfig::toCompactionState);
 
     if (deleteInvalidConfig) {
       verifyStatus(Response.Status.OK, resource.deleteCompactionConfig("invalid", mockHttpServletRequest));
       verifyStatus(Response.Status.NOT_FOUND, resource.getDatasourceCompactionConfig("invalid"));
     } else {
       final InlineSchemaDataSourceCompactionConfig repairedConfig = OBJECT_MAPPER.readValue(
-          "{\"dataSource\":\"invalid\",\"maxRowsPerSegment\":200}",
+          "{\"dataSource\":\"invalid\",\"tuningConfig\":{\"partitionsSpec\":{\"type\":\"dynamic\",\"maxRowsPerSegment\":200}}}",
           InlineSchemaDataSourceCompactionConfig.class
       );
       verifyStatus(
@@ -528,6 +569,8 @@ public class CoordinatorCompactionConfigsResourceTest
   private static class TestCoordinatorConfigManager extends CoordinatorConfigManager
   {
     private final ConfigManager delegate;
+    private final TestDBConnector dbConnector;
+    private final MetadataStorageTablesConfig tablesConfig;
     private int numUpdateAttempts;
     private ConfigManager.SetResult configUpdateResult;
 
@@ -568,6 +611,19 @@ public class CoordinatorCompactionConfigsResourceTest
     {
       super(jackson, dbConnector, tablesConfig, auditManager);
       this.delegate = configManager;
+      this.dbConnector = dbConnector;
+      this.tablesConfig = tablesConfig;
+    }
+
+    void storeConfig(final String json)
+    {
+      dbConnector.insertOrUpdate(
+          tablesConfig.getConfigTable(),
+          "name",
+          "payload",
+          DruidCompactionConfig.CONFIG_KEY,
+          json.getBytes(StandardCharsets.UTF_8)
+      );
     }
 
     @Override

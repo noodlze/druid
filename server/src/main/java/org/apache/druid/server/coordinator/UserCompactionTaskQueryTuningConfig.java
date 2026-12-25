@@ -19,13 +19,14 @@
 
 package org.apache.druid.server.coordinator;
 
-import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
 import com.fasterxml.jackson.databind.annotation.JsonPOJOBuilder;
 import org.apache.druid.client.indexing.ClientCompactionTaskQueryTuningConfig;
 import org.apache.druid.data.input.SplitHintSpec;
+import org.apache.druid.indexer.partitions.DynamicPartitionsSpec;
 import org.apache.druid.indexer.partitions.PartitionsSpec;
+import org.apache.druid.java.util.common.logger.Logger;
 import org.apache.druid.segment.IndexSpec;
 import org.apache.druid.segment.incremental.AppendableIndexSpec;
 import org.apache.druid.segment.writeout.SegmentWriteOutMediumFactory;
@@ -40,7 +41,6 @@ public class UserCompactionTaskQueryTuningConfig extends ClientCompactionTaskQue
       @Nullable final Integer maxRowsInMemory,
       @Nullable final AppendableIndexSpec appendableIndexSpec,
       @Nullable final Long maxBytesInMemory,
-      @Deprecated @Nullable final Long maxTotalRows,
       @Nullable final SplitHintSpec splitHintSpec,
       @Nullable final PartitionsSpec partitionsSpec,
       @Nullable final IndexSpec indexSpec,
@@ -63,7 +63,6 @@ public class UserCompactionTaskQueryTuningConfig extends ClientCompactionTaskQue
             .maxRowsInMemory(maxRowsInMemory)
             .appendableIndexSpec(appendableIndexSpec)
             .maxBytesInMemory(maxBytesInMemory)
-            .maxTotalRows(maxTotalRows)
             .splitHintSpec(splitHintSpec)
             .partitionsSpec(partitionsSpec)
             .indexSpec(indexSpec)
@@ -88,14 +87,6 @@ public class UserCompactionTaskQueryTuningConfig extends ClientCompactionTaskQue
   }
 
   @Override
-  @Nullable
-  @JsonIgnore
-  public Integer getMaxRowsPerSegment()
-  {
-    throw new UnsupportedOperationException();
-  }
-
-  @Override
   public Builder toBuilder()
   {
     return new Builder(this);
@@ -106,6 +97,9 @@ public class UserCompactionTaskQueryTuningConfig extends ClientCompactionTaskQue
     return new Builder();
   }
 
+  /** Keeps legacy input at the JSON boundary until the enclosing config supplies its row limit. */
+
+
   public static class Builder extends ClientCompactionTaskQueryTuningConfig.Builder<Builder>
   {
     public Builder()
@@ -115,12 +109,6 @@ public class UserCompactionTaskQueryTuningConfig extends ClientCompactionTaskQue
     private Builder(final UserCompactionTaskQueryTuningConfig config)
     {
       super(config);
-    }
-
-    public Builder maxTotalRows(@Nullable final Long value)
-    {
-      legacyMaxTotalRows = value;
-      return this;
     }
 
     // Keep the existing builder method descriptors for already compiled Java callers.
@@ -242,10 +230,35 @@ public class UserCompactionTaskQueryTuningConfig extends ClientCompactionTaskQue
   @JsonPOJOBuilder(withPrefix = "")
   static class JsonBuilder extends Builder
   {
+    private static final Logger log = new Logger(JsonBuilder.class);
+    Long maxTotalRows;
+
     @JsonProperty("maxTotalRows")
     private void readMaxTotalRows(@Nullable final Long value)
     {
-      maxTotalRows(value);
+      maxTotalRows = value;
+      if (value != null) {
+        log.warn("Property[maxTotalRows] is deprecated. Use partitionsSpec.maxTotalRows instead.");
+      }
+    }
+
+    @Override
+    public UserCompactionTaskQueryTuningConfig build()
+    {
+      return build(null);
+    }
+
+    UserCompactionTaskQueryTuningConfig buildModern()
+    {
+      return super.build();
+    }
+
+    UserCompactionTaskQueryTuningConfig build(@Nullable final Integer maxRowsPerSegment)
+    {
+      if (partitionsSpec == null && (maxRowsPerSegment != null || maxTotalRows != null)) {
+        partitionsSpec(new DynamicPartitionsSpec(maxRowsPerSegment, maxTotalRows));
+      }
+      return super.build();
     }
   }
 }

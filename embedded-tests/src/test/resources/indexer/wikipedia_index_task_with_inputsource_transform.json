@@ -96,7 +96,10 @@
         },
         "tuningConfig" : {
             "type" : "index",
-            "maxRowsPerSegment" : 5000000,
+            "partitionsSpec" : {
+              "type" : "dynamic",
+              "maxRowsPerSegment" : 5000000
+            },
             "maxRowsInMemory" : 25000
         }
     }

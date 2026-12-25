@@ -1230,6 +1230,13 @@ public class IndexTask extends AbstractBatchIndexTask implements ChatHandler, Pe
 
     private final int numPersistThreads;
 
+    protected static void warnDeprecatedRowLimits(@Nullable final Integer maxRowsPerSegment, @Nullable final Long maxTotalRows)
+    {
+      if (maxRowsPerSegment != null || maxTotalRows != null) {
+        log.warn("Properties[maxRowsPerSegment, maxTotalRows] are deprecated. Use tuningConfig.partitionsSpec instead.");
+      }
+    }
+
     @Nullable
     protected static PartitionsSpec getPartitionsSpec(
         boolean forceGuaranteedRollup,
@@ -1272,12 +1279,10 @@ public class IndexTask extends AbstractBatchIndexTask implements ChatHandler, Pe
 
     public IndexTuningConfig(
         @Deprecated @Nullable final Integer targetPartitionSize,
-        @Deprecated @Nullable final Integer maxRowsPerSegment,
         @Nullable final AppendableIndexSpec appendableIndexSpec,
         @Nullable final Integer maxRowsInMemory,
         @Nullable final Long maxBytesInMemory,
         @Nullable final Boolean skipBytesInMemoryOverheadCheck,
-        @Deprecated @Nullable final Long maxTotalRows,
         @Deprecated @Nullable final Integer rowFlushBoundary_forBackCompatibility,
         @Deprecated @Nullable final Integer numShards,
         @Deprecated @Nullable final List<String> partitionDimensions,
@@ -1308,8 +1313,8 @@ public class IndexTask extends AbstractBatchIndexTask implements ChatHandler, Pe
                   getPartitionsSpec(
                       Boolean.TRUE.equals(forceGuaranteedRollup),
                       partitionsSpec,
-                      maxRowsPerSegment == null ? targetPartitionSize : maxRowsPerSegment,
-                      maxTotalRows,
+                      targetPartitionSize,
+                      null,
                       numShards,
                       partitionDimensions
                   )
@@ -1327,11 +1332,6 @@ public class IndexTask extends AbstractBatchIndexTask implements ChatHandler, Pe
               .maxColumnsToMerge(maxColumnsToMerge)
               .awaitSegmentAvailabilityTimeoutMillis(awaitSegmentAvailabilityTimeoutMillis)
               .numPersistThreads(numPersistThreads)
-      );
-
-      Preconditions.checkArgument(
-          targetPartitionSize == null || maxRowsPerSegment == null,
-          "Can't use targetPartitionSize and maxRowsPerSegment together"
       );
     }
 
@@ -1528,7 +1528,7 @@ public class IndexTask extends AbstractBatchIndexTask implements ChatHandler, Pe
     @Nullable
     @Override
     @Deprecated
-    @JsonProperty
+    @JsonIgnore
     public Integer getMaxRowsPerSegment()
     {
       return partitionsSpec == null ? null : partitionsSpec.getMaxRowsPerSegment();
@@ -1541,7 +1541,7 @@ public class IndexTask extends AbstractBatchIndexTask implements ChatHandler, Pe
     @Override
     @Nullable
     @Deprecated
-    @JsonProperty
+    @JsonIgnore
     public Long getMaxTotalRows()
     {
       return partitionsSpec instanceof DynamicPartitionsSpec
@@ -1776,6 +1776,7 @@ public class IndexTask extends AbstractBatchIndexTask implements ChatHandler, Pe
 
       private PartitionsSpec resolvePartitionsSpec()
       {
+        warnDeprecatedRowLimits(maxRowsPerSegment, maxTotalRows);
         final PartitionsSpec resolved = getPartitionsSpec(
             Boolean.TRUE.equals(forceGuaranteedRollup),
             partitionsSpec,

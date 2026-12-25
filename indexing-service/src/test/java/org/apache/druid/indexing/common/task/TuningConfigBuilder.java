@@ -302,6 +302,21 @@ public abstract class TuningConfigBuilder<Self extends TuningConfigBuilder<Self,
     return new Index();
   }
 
+  protected PartitionsSpec resolvePartitionsSpec()
+  {
+    if (targetPartitionSize != null && maxRowsPerSegment != null) {
+      throw new IllegalArgumentException("Can't use targetPartitionSize and maxRowsPerSegment together");
+    }
+    return IndexTask.IndexTuningConfig.getPartitionsSpec(
+        Boolean.TRUE.equals(forceGuaranteedRollup),
+        partitionsSpec,
+        maxRowsPerSegment == null ? targetPartitionSize : maxRowsPerSegment,
+        maxTotalRows,
+        numShards,
+        null
+    );
+  }
+
   public static class Index extends TuningConfigBuilder<Index, IndexTask.IndexTuningConfig>
   {
     @Override
@@ -309,16 +324,14 @@ public abstract class TuningConfigBuilder<Self extends TuningConfigBuilder<Self,
     {
       return new IndexTask.IndexTuningConfig(
           targetPartitionSize,
-          maxRowsPerSegment,
           appendableIndexSpec,
           maxRowsInMemory,
           maxBytesInMemory,
           skipBytesInMemoryOverheadCheck,
-          maxTotalRows,
           null,
           numShards,
           null,
-          partitionsSpec,
+          resolvePartitionsSpec(),
           indexSpec,
           indexSpecForIntermediatePersists,
           maxPendingPersists,
@@ -344,15 +357,13 @@ public abstract class TuningConfigBuilder<Self extends TuningConfigBuilder<Self,
     {
       return new ParallelIndexTuningConfig(
           targetPartitionSize,
-          maxRowsPerSegment,
           appendableIndexSpec,
           maxRowsInMemory,
           maxBytesInMemory,
           skipBytesInMemoryOverheadCheck,
-          maxTotalRows,
           numShards,
           splitHintSpec,
-          partitionsSpec,
+          resolvePartitionsSpec(),
           indexSpec,
           indexSpecForIntermediatePersists,
           maxPendingPersists,
@@ -386,15 +397,13 @@ public abstract class TuningConfigBuilder<Self extends TuningConfigBuilder<Self,
     {
       return new CompactionTask.CompactionTuningConfig(
           targetPartitionSize,
-          maxRowsPerSegment,
           appendableIndexSpec,
           maxRowsInMemory,
           maxBytesInMemory,
           skipBytesInMemoryOverheadCheck,
-          maxTotalRows,
           numShards,
           splitHintSpec,
-          partitionsSpec,
+          resolvePartitionsSpec(),
           indexSpec,
           indexSpecForIntermediatePersists,
           maxPendingPersists,

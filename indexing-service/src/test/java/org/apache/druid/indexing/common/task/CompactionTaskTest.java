@@ -27,6 +27,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.introspect.AnnotationIntrospectorPair;
 import com.fasterxml.jackson.databind.jsontype.NamedType;
 import com.fasterxml.jackson.databind.module.SimpleModule;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.google.common.base.Preconditions;
 import com.google.common.base.Supplier;
 import com.google.common.collect.ImmutableList;
@@ -61,6 +62,7 @@ import org.apache.druid.guice.IndexingServiceTuningConfigModule;
 import org.apache.druid.indexer.TaskStatus;
 import org.apache.druid.indexer.granularity.UniformGranularitySpec;
 import org.apache.druid.indexer.partitions.DimensionRangePartitionsSpec;
+import org.apache.druid.indexer.partitions.DynamicPartitionsSpec;
 import org.apache.druid.indexer.partitions.HashedPartitionsSpec;
 import org.apache.druid.indexing.common.LockGranularity;
 import org.apache.druid.indexing.common.SegmentCacheManagerFactory;
@@ -174,6 +176,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.extension.RegisterExtension;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentMatchers;
 import org.mockito.Mockito;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -708,6 +712,25 @@ public class CompactionTaskTest
         .build();
 
     Assertions.assertTrue(task.getInputSourceResources().isEmpty());
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"index", "index_parallel", "compaction"})
+  public void testLegacyTaskLoadsAndSerializesAsPartitionsSpec(final String tuningType) throws IOException
+  {
+    final ObjectMapper mapper = new DefaultObjectMapper((DefaultObjectMapper) OBJECT_MAPPER);
+    final CompactionTask original = new Builder(DATA_SOURCE, segmentCacheManagerFactory).segments(SEGMENTS).build();
+    final ObjectNode json = mapper.valueToTree(original);
+    json.set("tuningConfig", mapper.createObjectNode()
+                                 .put("type", tuningType)
+                                 .put("maxRowsPerSegment", 100)
+                                 .put("maxTotalRows", 1000));
+    final CompactionTask restored = mapper.treeToValue(json, CompactionTask.class);
+    Assertions.assertEquals(new DynamicPartitionsSpec(100, 1000L), restored.getTuningConfig().getPartitionsSpec());
+    final CompactionTask modern = mapper.readValue(mapper.writeValueAsBytes(restored), CompactionTask.class);
+    Assertions.assertEquals(restored.getTuningConfig(), modern.getTuningConfig());
+    Assertions.assertFalse(mapper.valueToTree(modern).path("tuningConfig").has("maxRowsPerSegment"));
+    Assertions.assertFalse(mapper.valueToTree(modern).path("tuningConfig").has("maxTotalRows"));
   }
 
   @Test

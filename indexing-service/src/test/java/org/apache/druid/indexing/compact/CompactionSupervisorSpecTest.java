@@ -23,6 +23,7 @@ import com.fasterxml.jackson.databind.InjectableValues;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.apache.druid.error.DruidException;
 import org.apache.druid.guice.SupervisorModule;
+import org.apache.druid.indexer.partitions.DynamicPartitionsSpec;
 import org.apache.druid.indexing.overlord.supervisor.SupervisorSpec;
 import org.apache.druid.jackson.DefaultObjectMapper;
 import org.apache.druid.segment.TestDataSource;
@@ -123,6 +124,30 @@ public class CompactionSupervisorSpecTest
         scheduler
     );
     validSpec.validateSpec();
+  }
+
+  @Test
+  public void testLegacySpecLoadsAndCanBeSubmittedAgain() throws Exception
+  {
+    final CompactionSupervisorSpec stored = (CompactionSupervisorSpec) OBJECT_MAPPER.readValue(
+        "{\"type\":\"autocompact\",\"spec\":{\"dataSource\":\"wiki\",\"maxRowsPerSegment\":100}}",
+        SupervisorSpec.class
+    );
+    Assertions.assertEquals(new DynamicPartitionsSpec(100, null), stored.getSpec().getTuningConfig().getPartitionsSpec());
+    Mockito.when(scheduler.validateCompactionConfig(ArgumentMatchers.any()))
+           .thenReturn(CompactionConfigValidationResult.success());
+    Assertions.assertDoesNotThrow(stored::validateSpec);
+
+    // Starting and resuming stored supervisors does not submit a new configuration.
+    stored.createSupervisor().start();
+    Mockito.verify(scheduler).startCompaction(ArgumentMatchers.eq("wiki"), ArgumentMatchers.any());
+    Assertions.assertEquals(stored.getSpec(), stored.createRunningSpec().getSpec());
+    final CompactionSupervisorSpec modern = (CompactionSupervisorSpec) OBJECT_MAPPER.readValue(
+        OBJECT_MAPPER.writeValueAsBytes(stored),
+        SupervisorSpec.class
+    );
+    Assertions.assertEquals(stored, modern);
+    Assertions.assertDoesNotThrow(modern::validateSpec);
   }
 
   @Test

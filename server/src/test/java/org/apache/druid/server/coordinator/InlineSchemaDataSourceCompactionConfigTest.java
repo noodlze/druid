@@ -24,7 +24,6 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
-import io.netty.util.SuppressForbidden;
 import org.apache.druid.data.input.SegmentsSplitHintSpec;
 import org.apache.druid.data.input.impl.ClusteredValueGroupsBaseTableProjectionSpec;
 import org.apache.druid.data.input.impl.DimensionsSpec;
@@ -78,15 +77,18 @@ public class InlineSchemaDataSourceCompactionConfigTest extends InitializedNullH
 
   private static InlineSchemaDataSourceCompactionConfig readLegacyConfig(
       final Integer maxRowsPerSegment,
+      final Long maxTotalRows,
       final UserCompactionTaskQueryTuningConfig tuningConfig
   ) throws IOException
   {
     final ObjectNode json = OBJECT_MAPPER.createObjectNode()
         .put("dataSource", "dataSource")
         .put("maxRowsPerSegment", maxRowsPerSegment);
-    if (tuningConfig != null) {
-      json.set("tuningConfig", OBJECT_MAPPER.valueToTree(tuningConfig));
-    }
+    final ObjectNode tuningJson = tuningConfig == null
+                                 ? OBJECT_MAPPER.createObjectNode()
+                                 : OBJECT_MAPPER.valueToTree(tuningConfig);
+    tuningJson.put("maxTotalRows", maxTotalRows);
+    json.set("tuningConfig", tuningJson);
     return OBJECT_MAPPER.treeToValue(json, InlineSchemaDataSourceCompactionConfig.class);
   }
 
@@ -98,41 +100,62 @@ public class InlineSchemaDataSourceCompactionConfigTest extends InitializedNullH
       "-1, null, 5000000",
       "5000000, -1, 5000000"
   }, nullValues = "null")
-  public void testConvertLegacyPartitionsSpec(
+  public void testStoredLegacyLimitsSerializeAsPartitionsSpec(
       final Integer maxRowsPerSegment,
       final Long maxTotalRows,
       final int expectedMaxRowsPerSegment
   ) throws IOException
   {
     final UserCompactionTaskQueryTuningConfig tuningConfig = UserCompactionTaskQueryTuningConfig.builder()
-        .maxTotalRows(maxTotalRows)
         .maxRowsInMemory(12345)
         .maxNumConcurrentSubTasks(3)
         .build();
-    final InlineSchemaDataSourceCompactionConfig config = readLegacyConfig(maxRowsPerSegment, tuningConfig);
-
+    final InlineSchemaDataSourceCompactionConfig config = readLegacyConfig(maxRowsPerSegment, maxTotalRows, tuningConfig);
     Assertions.assertEquals(
-        tuningConfig.toBuilder()
-                    .partitionsSpec(new DynamicPartitionsSpec(expectedMaxRowsPerSegment, maxTotalRows))
-                    .build(),
-        config.getTuningConfig()
+        new DynamicPartitionsSpec(expectedMaxRowsPerSegment, maxTotalRows),
+        config.getTuningConfig().getPartitionsSpec()
     );
-    Assertions.assertNull(tuningConfig.getPartitionsSpec());
-    Assertions.assertEquals(OBJECT_MAPPER.valueToTree(tuningConfig), OBJECT_MAPPER.valueToTree(config).get("tuningConfig"));
-    final InlineSchemaDataSourceCompactionConfig roundTrip = OBJECT_MAPPER.readValue(
-        OBJECT_MAPPER.writeValueAsBytes(config),
+    Assertions.assertEquals(12345, config.getTuningConfig().getMaxRowsInMemory());
+    final ObjectNode json = OBJECT_MAPPER.valueToTree(config);
+    Assertions.assertFalse(json.has("maxRowsPerSegment"));
+    Assertions.assertFalse(json.get("tuningConfig").has("maxTotalRows"));
+    final InlineSchemaDataSourceCompactionConfig roundTrip = OBJECT_MAPPER.treeToValue(
+        json,
         InlineSchemaDataSourceCompactionConfig.class
     );
     Assertions.assertEquals(config, roundTrip);
     Assertions.assertEquals(config.hashCode(), roundTrip.hashCode());
-    Assertions.assertEquals(config, config.toBuilder().build());
+    Assertions.assertEquals(config.toCompactionState(), roundTrip.toCompactionState());
   }
 
   @Test
-  public void testConvertLegacyPartitionsSpecWithoutTuningConfig() throws IOException
+  public void testStoredLegacyLimitWithoutTuningConfig() throws IOException
   {
-    final InlineSchemaDataSourceCompactionConfig config = readLegacyConfig(12345, null);
+    final InlineSchemaDataSourceCompactionConfig config = OBJECT_MAPPER.readValue(
+        "{\"dataSource\":\"dataSource\",\"maxRowsPerSegment\":12345}",
+        InlineSchemaDataSourceCompactionConfig.class
+    );
     Assertions.assertEquals(new DynamicPartitionsSpec(12345, null), config.getTuningConfig().getPartitionsSpec());
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"\"100\"", "100.0"})
+  public void testStoredLegacyNumbersKeepJacksonConversion(final String value) throws IOException
+  {
+    for (final String field : List.of("maxRowsPerSegment", "maxTotalRows")) {
+      final String settings = "maxRowsPerSegment".equals(field)
+                              ? "\"maxRowsPerSegment\":" + value
+                              : "\"tuningConfig\":{\"maxTotalRows\":" + value + "}";
+      final InlineSchemaDataSourceCompactionConfig config = OBJECT_MAPPER.readValue(
+          "{\"dataSource\":\"dataSource\"," + settings + "}",
+          InlineSchemaDataSourceCompactionConfig.class
+      );
+      Assertions.assertEquals(
+          "maxRowsPerSegment".equals(field) ? new DynamicPartitionsSpec(100, null) : new DynamicPartitionsSpec(null, 100L),
+          config.getTuningConfig().getPartitionsSpec()
+      );
+      Assertions.assertDoesNotThrow(config::toCompactionState);
+    }
   }
 
   @ParameterizedTest
@@ -157,41 +180,8 @@ public class InlineSchemaDataSourceCompactionConfigTest extends InitializedNullH
     Assertions.assertThrows(DruidException.class, config::toCompactionState);
     Assertions.assertThrows(DruidException.class, roundTrip::toCompactionState);
     for (final CompactionEngine engine : CompactionEngine.values()) {
-      final CompactionConfigValidationResult validation = config.toBuilder().withEngine(engine).build()
-          .validate(ClusterCompactionConfig.builder().build());
-      Assertions.assertFalse(validation.isValid());
-      Assertions.assertTrue(validation.getReason().startsWith("Invalid legacy row limits:"));
-    }
-  }
-
-  @ParameterizedTest
-  @CsvSource({"false, false", "false, true", "true, false", "true, true"})
-  @SuppressForbidden(reason = "InlineSchemaDataSourceCompactionConfig.Builder#withMaxRowsPerSegment")
-  public void testLegacySetterUpdatesCopiedConfig(
-      final boolean hasTuningConfig,
-      final boolean jsonRoundTrip
-  ) throws IOException
-  {
-    final UserCompactionTaskQueryTuningConfig tuningConfig = hasTuningConfig
-        ? UserCompactionTaskQueryTuningConfig.builder().maxTotalRows(1000L).maxRowsInMemory(12345).build()
-        : null;
-    final InlineSchemaDataSourceCompactionConfig original = readLegacyConfig(100, tuningConfig);
-    final InlineSchemaDataSourceCompactionConfig config = jsonRoundTrip
-        ? OBJECT_MAPPER.readValue(OBJECT_MAPPER.writeValueAsBytes(original), InlineSchemaDataSourceCompactionConfig.class)
-        : original;
-    final InlineSchemaDataSourceCompactionConfig updated = config.toBuilder().withMaxRowsPerSegment(200).build();
-    final Long totalRows = hasTuningConfig ? 1000L : null;
-    Assertions.assertEquals(new DynamicPartitionsSpec(100, totalRows), config.getTuningConfig().getPartitionsSpec());
-    Assertions.assertEquals(new DynamicPartitionsSpec(200, totalRows), updated.getTuningConfig().getPartitionsSpec());
-    Assertions.assertEquals(200, OBJECT_MAPPER.valueToTree(updated).get("maxRowsPerSegment").intValue());
-    Assertions.assertEquals(
-        new DynamicPartitionsSpec(300, totalRows),
-        updated.toBuilder().withMaxRowsPerSegment(300).build().getTuningConfig().getPartitionsSpec()
-    );
-    if (hasTuningConfig) {
-      Assertions.assertEquals(12345, updated.getTuningConfig().getMaxRowsInMemory());
-    } else {
-      Assertions.assertNull(updated.toBuilder().withMaxRowsPerSegment(null).build().getTuningConfig());
+      Assertions.assertFalse(config.toBuilder().withEngine(engine).build()
+                                   .validate(ClusterCompactionConfig.builder().build()).isValid());
     }
   }
 
@@ -203,17 +193,15 @@ public class InlineSchemaDataSourceCompactionConfigTest extends InitializedNullH
         .build();
     Assertions.assertNull(config.getTuningConfig());
     Assertions.assertNull(config.toCompactionState().getPartitionsSpec());
-
     final UserCompactionTaskQueryTuningConfig tuningConfig = UserCompactionTaskQueryTuningConfig.builder()
         .maxRowsInMemory(12345)
         .build();
-    Assertions.assertSame(tuningConfig, config.toBuilder().withTuningConfig(tuningConfig).build().getTuningConfig());
-    Assertions.assertNull(tuningConfig.getPartitionsSpec());
+    Assertions.assertNull(config.toBuilder().withTuningConfig(tuningConfig).build()
+                                .getTuningConfig().getPartitionsSpec());
   }
 
   @Test
-  @SuppressForbidden(reason = "InlineSchemaDataSourceCompactionConfig.Builder#withMaxRowsPerSegment")
-  public void testExplicitPartitionsSpecTakesPrecedenceOverLegacyLimits() throws IOException
+  public void testExplicitPartitionsSpecTakesPrecedenceOverStoredLegacyLimits() throws IOException
   {
     for (final PartitionsSpec partitionsSpec : List.of(
         new DynamicPartitionsSpec(100, null),
@@ -221,22 +209,20 @@ public class InlineSchemaDataSourceCompactionConfigTest extends InitializedNullH
     )) {
       final UserCompactionTaskQueryTuningConfig tuningConfig = UserCompactionTaskQueryTuningConfig.builder()
           .partitionsSpec(partitionsSpec)
-          .maxTotalRows(20_000_000L)
           .build();
-      final InlineSchemaDataSourceCompactionConfig config = readLegacyConfig(10, tuningConfig);
-      Assertions.assertEquals(tuningConfig, config.getTuningConfig());
+      final InlineSchemaDataSourceCompactionConfig config = readLegacyConfig(0, 20_000_000L, tuningConfig);
       Assertions.assertEquals(partitionsSpec, config.getTuningConfig().getPartitionsSpec());
       final InlineSchemaDataSourceCompactionConfig roundTrip = OBJECT_MAPPER.readValue(
           OBJECT_MAPPER.writeValueAsBytes(config),
           InlineSchemaDataSourceCompactionConfig.class
       );
-      for (final InlineSchemaDataSourceCompactionConfig copiedConfig : List.of(config, roundTrip)) {
-        Assertions.assertEquals(
-            partitionsSpec,
-            copiedConfig.toBuilder().withMaxRowsPerSegment(200).build().getTuningConfig().getPartitionsSpec()
-        );
-      }
-      Assertions.assertEquals(partitionsSpec, readLegacyConfig(0, tuningConfig).getTuningConfig().getPartitionsSpec());
+      Assertions.assertEquals(config, roundTrip);
+      Assertions.assertEquals(partitionsSpec, roundTrip.getTuningConfig().getPartitionsSpec());
+      final InlineSchemaDataSourceCompactionConfig updated = roundTrip.toBuilder()
+          .withTuningConfig(roundTrip.getTuningConfig().toBuilder()
+                                    .partitionsSpec(new DynamicPartitionsSpec(200, null)).build())
+          .build();
+      Assertions.assertEquals(new DynamicPartitionsSpec(200, null), updated.getTuningConfig().getPartitionsSpec());
     }
   }
 
@@ -259,7 +245,6 @@ public class InlineSchemaDataSourceCompactionConfigTest extends InitializedNullH
     Assertions.assertEquals(config, roundTrip);
     Assertions.assertTrue(roundTrip.validate(ClusterCompactionConfig.builder().build()).isValid());
   }
-
 
   @Test
   public void testSerdeBasic() throws IOException
@@ -289,7 +274,7 @@ public class InlineSchemaDataSourceCompactionConfigTest extends InitializedNullH
   @Test
   public void testSerdeWithMaxRowsPerSegment() throws IOException
   {
-    final InlineSchemaDataSourceCompactionConfig config = readLegacyConfig(30, null)
+    final InlineSchemaDataSourceCompactionConfig config = readLegacyConfig(30, null, null)
         .toBuilder()
         .withInputSegmentSizeBytes(500L)
         .withSkipOffsetFromLatest(new Period(3600))
@@ -338,7 +323,7 @@ public class InlineSchemaDataSourceCompactionConfigTest extends InitializedNullH
   @Test
   public void testSerdeMaxTotalRowsWithMaxRowsPerSegment() throws IOException
   {
-    final InlineSchemaDataSourceCompactionConfig config = readLegacyConfig(10000, null)
+    final InlineSchemaDataSourceCompactionConfig config = readLegacyConfig(10000, null, null)
         .toBuilder()
         .withInputSegmentSizeBytes(500L)
         .withSkipOffsetFromLatest(new Period(3600))
@@ -364,7 +349,6 @@ public class InlineSchemaDataSourceCompactionConfigTest extends InitializedNullH
         40000,
         null,
         2000L,
-        null,
         new SegmentsSplitHintSpec(new HumanReadableBytes(100000L), null),
         new DynamicPartitionsSpec(1000, 20000L),
         IndexSpec.builder()
@@ -403,7 +387,6 @@ public class InlineSchemaDataSourceCompactionConfigTest extends InitializedNullH
         40000,
         new OnheapIncrementalIndex.Spec(true),
         2000L,
-        null,
         new SegmentsSplitHintSpec(new HumanReadableBytes(100000L), null),
         new DynamicPartitionsSpec(1000, 20000L),
         IndexSpec.builder()

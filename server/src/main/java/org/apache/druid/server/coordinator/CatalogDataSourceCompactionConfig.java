@@ -146,14 +146,6 @@ public class CatalogDataSourceCompactionConfig implements DataSourceCompactionCo
     return inputSegmentSizeBytes;
   }
 
-  @JsonIgnore
-  @Nullable
-  @Override
-  public Integer getMaxRowsPerSegment()
-  {
-    return null;
-  }
-
   /**
    * Partitioning comes from the catalog: {@link DatasourceDefn#CLUSTER_KEYS_PROPERTY} becomes the range partition
    * dimensions and {@link DatasourceDefn#TARGET_SEGMENT_ROWS_PROPERTY} sizes the segments. A table that declares no

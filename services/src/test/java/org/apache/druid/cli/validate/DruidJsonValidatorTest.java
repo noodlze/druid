@@ -112,9 +112,7 @@ public class DruidJsonValidatorTest
             new IndexTask.IndexTuningConfig(
                 null,
                 null,
-                null,
                 10,
-                null,
                 null,
                 null,
                 null,

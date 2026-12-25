@@ -87,9 +87,7 @@ public class K8sTestUtils
             new IndexTask.IndexTuningConfig(
                 null,
                 null,
-                null,
                 10,
-                null,
                 null,
                 null,
                 9999,

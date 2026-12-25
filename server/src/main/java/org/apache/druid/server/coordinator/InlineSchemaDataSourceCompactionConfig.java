@@ -19,21 +19,22 @@
 
 package org.apache.druid.server.coordinator;
 
+import com.fasterxml.jackson.annotation.JsonAnyGetter;
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonProperty;
+import com.fasterxml.jackson.annotation.JsonUnwrapped;
 import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
 import com.fasterxml.jackson.databind.annotation.JsonPOJOBuilder;
 import com.google.common.base.Preconditions;
-import io.netty.util.SuppressForbidden;
 import org.apache.druid.client.indexing.ClientCompactionRunnerInfo;
-import org.apache.druid.client.indexing.ClientCompactionTaskQueryTuningConfig;
 import org.apache.druid.common.config.Configs;
 import org.apache.druid.data.input.impl.AggregateProjectionSpec;
 import org.apache.druid.data.input.impl.BaseTableProjectionSpec;
 import org.apache.druid.error.DruidException;
 import org.apache.druid.indexer.CompactionEngine;
-import org.apache.druid.indexer.partitions.PartitionsSpec;
+import org.apache.druid.indexer.partitions.DynamicPartitionsSpec;
 import org.apache.druid.java.util.common.granularity.Granularity;
+import org.apache.druid.java.util.common.logger.Logger;
 import org.apache.druid.query.aggregation.AggregatorFactory;
 import org.apache.druid.segment.transform.CompactionTransformSpec;
 import org.apache.druid.timeline.CompactionState;
@@ -41,15 +42,16 @@ import org.joda.time.Interval;
 import org.joda.time.Period;
 
 import javax.annotation.Nullable;
-
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 
-@JsonDeserialize(builder = InlineSchemaDataSourceCompactionConfig.Builder.class)
+@JsonDeserialize(builder = InlineSchemaDataSourceCompactionConfig.JsonBuilder.class)
 public class InlineSchemaDataSourceCompactionConfig implements DataSourceCompactionConfig
 {
+  @Nullable
+  private final InvalidRowLimits invalidRowLimits;
   private final String dataSource;
   private final int taskPriority;
   private final long inputSegmentSizeBytes;
@@ -59,20 +61,8 @@ public class InlineSchemaDataSourceCompactionConfig implements DataSourceCompact
     return new Builder();
   }
 
-  /**
-   * The number of input segments is limited because the byte size of a serialized task spec is bounded by the
-   * maximum payload size accepted by the task runner.
-   */
-  @Nullable
-  private final Integer maxRowsPerSegment;
   private final Period skipOffsetFromLatest;
   private final List<Interval> skipIntervals;
-  @Nullable
-  private final UserCompactionTaskQueryTuningConfig effectiveTuningConfig;
-  @Nullable
-  private final DruidException partitionsSpecConversionError;
-  // Preserve the supplied form in JSON and copies so generated partition specs do not become explicit user settings.
-  @JsonProperty("tuningConfig")
   @Nullable
   private final UserCompactionTaskQueryTuningConfig tuningConfig;
   @Nullable
@@ -94,61 +84,15 @@ public class InlineSchemaDataSourceCompactionConfig implements DataSourceCompact
   @Nullable
   private final CompactionEngine engine;
 
-  public InlineSchemaDataSourceCompactionConfig(
-      final String dataSource,
-      @Nullable final Integer taskPriority,
-      @Nullable final Long inputSegmentSizeBytes,
-      @Deprecated @Nullable final Integer maxRowsPerSegment,
-      @Nullable final Period skipOffsetFromLatest,
-      @Nullable final List<Interval> skipIntervals,
-      @Nullable final UserCompactionTaskQueryTuningConfig tuningConfig,
-      @Nullable final UserCompactionTaskGranularityConfig granularitySpec,
-      @Nullable final UserCompactionTaskDimensionsConfig dimensionsSpec,
-      @Nullable final AggregatorFactory[] metricsSpec,
-      @Nullable final CompactionTransformSpec transformSpec,
-      @Nullable final BaseTableProjectionSpec baseTable,
-      @Nullable final List<AggregateProjectionSpec> projections,
-      @Nullable final UserCompactionTaskIOConfig ioConfig,
-      @Nullable final CompactionEngine engine,
-      @Nullable final Map<String, Object> taskContext
-  )
-  {
-    this(
-        new Builder(maxRowsPerSegment)
-            .forDataSource(dataSource)
-            .withTaskPriority(taskPriority)
-            .withInputSegmentSizeBytes(inputSegmentSizeBytes)
-            .withSkipOffsetFromLatest(skipOffsetFromLatest)
-            .withSkipIntervals(skipIntervals)
-            .withTuningConfig(tuningConfig)
-            .withGranularitySpec(granularitySpec)
-            .withDimensionsSpec(dimensionsSpec)
-            .withMetricsSpec(metricsSpec)
-            .withTransformSpec(transformSpec)
-            .withBaseTable(baseTable)
-            .withProjections(projections)
-            .withIoConfig(ioConfig)
-            .withEngine(engine)
-            .withTaskContext(taskContext)
-    );
-  }
-
   private InlineSchemaDataSourceCompactionConfig(final Builder builder)
   {
     this.dataSource = Preconditions.checkNotNull(builder.dataSource, "dataSource");
-    this.taskPriority = builder.taskPriority == null
-                        ? DEFAULT_COMPACTION_TASK_PRIORITY
-                        : builder.taskPriority;
-    this.inputSegmentSizeBytes = builder.inputSegmentSizeBytes == null
-                                 ? DEFAULT_INPUT_SEGMENT_SIZE_BYTES
-                                 : builder.inputSegmentSizeBytes;
-    this.maxRowsPerSegment = builder.maxRowsPerSegment;
-    this.skipOffsetFromLatest = builder.skipOffsetFromLatest == null ? DEFAULT_SKIP_OFFSET_FROM_LATEST : builder.skipOffsetFromLatest;
+    this.taskPriority = Configs.valueOrDefault(builder.taskPriority, DEFAULT_COMPACTION_TASK_PRIORITY);
+    this.inputSegmentSizeBytes = Configs.valueOrDefault(builder.inputSegmentSizeBytes, DEFAULT_INPUT_SEGMENT_SIZE_BYTES);
+    this.skipOffsetFromLatest = Configs.valueOrDefault(builder.skipOffsetFromLatest, DEFAULT_SKIP_OFFSET_FROM_LATEST);
     this.skipIntervals = Configs.valueOrDefault(builder.skipIntervals, List.of());
+    this.invalidRowLimits = builder.invalidRowLimits;
     this.tuningConfig = builder.tuningConfig;
-    final ConvertedTuningConfig converted = convertLegacyPartitionsSpec(builder.maxRowsPerSegment, builder.tuningConfig);
-    this.effectiveTuningConfig = converted.tuningConfig();
-    this.partitionsSpecConversionError = converted.error();
     this.ioConfig = builder.ioConfig;
     this.granularitySpec = builder.granularitySpec;
     this.metricsSpec = builder.metricsSpec;
@@ -158,45 +102,6 @@ public class InlineSchemaDataSourceCompactionConfig implements DataSourceCompact
     this.baseTable = builder.baseTable;
     this.taskContext = builder.taskContext;
     this.engine = builder.engine;
-  }
-
-  private static ConvertedTuningConfig convertLegacyPartitionsSpec(
-      @Nullable final Integer maxRowsPerSegment,
-      @Nullable final UserCompactionTaskQueryTuningConfig tuningConfig
-  )
-  {
-    final PartitionsSpec partitionsSpec;
-    try {
-      partitionsSpec = ClientCompactionTaskQueryTuningConfig.resolvePartitionsSpec(tuningConfig, maxRowsPerSegment);
-    }
-    catch (DruidException e) {
-      if (e.getCategory() != DruidException.Category.INVALID_INPUT) {
-        throw e;
-      }
-      // Keep stored configs readable so an invalid legacy limit cannot block updates or deletes for other datasources.
-      // Retain the error so execution cannot mistake a failed conversion for an omitted setting.
-      return new ConvertedTuningConfig(tuningConfig, e);
-    }
-    if (partitionsSpec == null || (tuningConfig != null && partitionsSpec == tuningConfig.getPartitionsSpec())) {
-      return new ConvertedTuningConfig(tuningConfig, null);
-    }
-
-    final UserCompactionTaskQueryTuningConfig.Builder builder = tuningConfig == null
-                                                               ? UserCompactionTaskQueryTuningConfig.builder()
-                                                               : tuningConfig.toBuilder();
-    // Keep an omitted total-row limit unresolved: native compaction supplies its default during execution,
-    // while MSQ requires this setting to be absent.
-    return new ConvertedTuningConfig(
-        builder.partitionsSpec(partitionsSpec).build(),
-        null
-    );
-  }
-
-  private record ConvertedTuningConfig(
-      @Nullable UserCompactionTaskQueryTuningConfig tuningConfig,
-      @Nullable DruidException error
-  )
-  {
   }
 
   @JsonProperty
@@ -220,15 +125,6 @@ public class InlineSchemaDataSourceCompactionConfig implements DataSourceCompact
     return inputSegmentSizeBytes;
   }
 
-  @Deprecated
-  @JsonProperty
-  @Nullable
-  @Override
-  public Integer getMaxRowsPerSegment()
-  {
-    return maxRowsPerSegment;
-  }
-
   @JsonProperty
   @Override
   public Period getSkipOffsetFromLatest()
@@ -248,7 +144,39 @@ public class InlineSchemaDataSourceCompactionConfig implements DataSourceCompact
   @Override
   public UserCompactionTaskQueryTuningConfig getTuningConfig()
   {
-    return effectiveTuningConfig;
+    return tuningConfig;
+  }
+
+  @JsonProperty("tuningConfig")
+  private Object tuningConfigForJson()
+  {
+    return invalidRowLimits == null || invalidRowLimits.maxTotalRows() == null
+           ? tuningConfig
+           : new InvalidTuningConfig(tuningConfig, invalidRowLimits.maxTotalRows());
+  }
+
+  @JsonAnyGetter
+  private Map<String, Integer> invalidLegacyFields()
+  {
+    return invalidRowLimits == null || invalidRowLimits.maxRowsPerSegment() == null
+           ? Map.of()
+           : Map.of("maxRowsPerSegment", invalidRowLimits.maxRowsPerSegment());
+  }
+
+  private record InvalidTuningConfig(
+      @JsonUnwrapped UserCompactionTaskQueryTuningConfig tuningConfig,
+      @JsonProperty("maxTotalRows") Long maxTotalRows
+  )
+  {
+  }
+
+  /** Invalid legacy records remain readable and retain their error until repaired or used. */
+  private record InvalidRowLimits(@Nullable Integer maxRowsPerSegment, @Nullable Long maxTotalRows)
+  {
+    void validate()
+    {
+      new DynamicPartitionsSpec(maxRowsPerSegment, maxTotalRows);
+    }
   }
 
   @JsonProperty
@@ -334,9 +262,8 @@ public class InlineSchemaDataSourceCompactionConfig implements DataSourceCompact
   @Override
   public CompactionState toCompactionState()
   {
-    // Legacy limits were previously converted here during compaction-status evaluation, not when loading stored configs.
-    if (partitionsSpecConversionError != null) {
-      throw partitionsSpecConversionError;
+    if (invalidRowLimits != null) {
+      invalidRowLimits.validate();
     }
     return DataSourceCompactionConfig.super.toCompactionState();
   }
@@ -344,11 +271,13 @@ public class InlineSchemaDataSourceCompactionConfig implements DataSourceCompact
   @Override
   public CompactionConfigValidationResult validate(ClusterCompactionConfig clusterCompactionConfig)
   {
-    if (partitionsSpecConversionError != null) {
-      return CompactionConfigValidationResult.failure(
-          "Invalid legacy row limits: %s",
-          partitionsSpecConversionError.getMessage()
-      );
+    if (invalidRowLimits != null) {
+      try {
+        invalidRowLimits.validate();
+      }
+      catch (DruidException e) {
+        return CompactionConfigValidationResult.failure("Invalid legacy row limits: %s", e.getMessage());
+      }
     }
     return ClientCompactionRunnerInfo.validateCompactionConfig(this, clusterCompactionConfig.getEngine());
   }
@@ -366,7 +295,7 @@ public class InlineSchemaDataSourceCompactionConfig implements DataSourceCompact
     return taskPriority == that.taskPriority &&
            inputSegmentSizeBytes == that.inputSegmentSizeBytes &&
            Objects.equals(dataSource, that.dataSource) &&
-           Objects.equals(maxRowsPerSegment, that.maxRowsPerSegment) &&
+           Objects.equals(invalidRowLimits, that.invalidRowLimits) &&
            Objects.equals(skipOffsetFromLatest, that.skipOffsetFromLatest) &&
            Objects.equals(skipIntervals, that.skipIntervals) &&
            Objects.equals(tuningConfig, that.tuningConfig) &&
@@ -386,9 +315,9 @@ public class InlineSchemaDataSourceCompactionConfig implements DataSourceCompact
   {
     int result = Objects.hash(
         dataSource,
+        invalidRowLimits,
         taskPriority,
         inputSegmentSizeBytes,
-        maxRowsPerSegment,
         skipOffsetFromLatest,
         skipIntervals,
         tuningConfig,
@@ -409,14 +338,12 @@ public class InlineSchemaDataSourceCompactionConfig implements DataSourceCompact
    * Creates a builder initialized with all fields from this config.
    * Useful for creating modified copies of an existing config.
    */
-  @SuppressForbidden(reason = "InlineSchemaDataSourceCompactionConfig.Builder#withMaxRowsPerSegment")
   public Builder toBuilder()
   {
-    return new Builder()
+    final Builder builder = new Builder()
         .forDataSource(this.dataSource)
         .withTaskPriority(this.taskPriority)
         .withInputSegmentSizeBytes(this.inputSegmentSizeBytes)
-        .withMaxRowsPerSegment(this.maxRowsPerSegment)
         .withSkipOffsetFromLatest(this.skipOffsetFromLatest)
         .withSkipIntervals(this.skipIntervals)
         .withTuningConfig(this.tuningConfig)
@@ -429,24 +356,71 @@ public class InlineSchemaDataSourceCompactionConfig implements DataSourceCompact
         .withIoConfig(this.ioConfig)
         .withEngine(this.engine)
         .withTaskContext(this.taskContext);
+    builder.invalidRowLimits = invalidRowLimits;
+    return builder;
   }
 
   @JsonPOJOBuilder
+  static class JsonBuilder extends Builder
+  {
+    private static final Logger log = new Logger(JsonBuilder.class);
+    private Integer maxRowsPerSegment;
+    private UserCompactionTaskQueryTuningConfig.JsonBuilder suppliedTuningConfig;
+
+    @JsonProperty("maxRowsPerSegment")
+    private void readMaxRowsPerSegment(@Nullable final Integer value)
+    {
+      maxRowsPerSegment = value;
+      if (value != null) {
+        log.warn("Property[maxRowsPerSegment] is deprecated. Use tuningConfig.partitionsSpec.maxRowsPerSegment instead.");
+      }
+    }
+
+    @JsonProperty("tuningConfig")
+    private void readTuningConfig(@Nullable final UserCompactionTaskQueryTuningConfig.JsonBuilder value)
+    {
+      suppliedTuningConfig = value;
+    }
+
+    @Override
+    public InlineSchemaDataSourceCompactionConfig build()
+    {
+      try {
+        if (suppliedTuningConfig != null) {
+          withTuningConfig(suppliedTuningConfig.build(maxRowsPerSegment));
+        } else if (maxRowsPerSegment != null) {
+          withTuningConfig(UserCompactionTaskQueryTuningConfig.builder()
+              .partitionsSpec(new DynamicPartitionsSpec(maxRowsPerSegment, null)).build());
+        }
+      }
+      catch (DruidException e) {
+        if (e.getCategory() != DruidException.Category.INVALID_INPUT) {
+          throw e;
+        }
+        // Preserve invalid records so one datasource cannot block shared-config updates and deletes.
+        withTuningConfig(suppliedTuningConfig == null ? null : suppliedTuningConfig.buildModern());
+        ((Builder) this).invalidRowLimits = new InvalidRowLimits(
+            maxRowsPerSegment,
+            suppliedTuningConfig == null ? null : suppliedTuningConfig.maxTotalRows
+        );
+      }
+      return super.build();
+    }
+  }
+
   public static class Builder
   {
+    private InvalidRowLimits invalidRowLimits;
     @JsonProperty("dataSource")
     private String dataSource;
     @JsonProperty("taskPriority")
     private Integer taskPriority;
     @JsonProperty("inputSegmentSizeBytes")
     private Long inputSegmentSizeBytes;
-    @JsonProperty("maxRowsPerSegment")
-    private Integer maxRowsPerSegment;
     @JsonProperty("skipOffsetFromLatest")
     private Period skipOffsetFromLatest;
     @JsonProperty("skipIntervals")
     private List<Interval> skipIntervals;
-    @JsonProperty("tuningConfig")
     private UserCompactionTaskQueryTuningConfig tuningConfig;
     @JsonProperty("granularitySpec")
     private UserCompactionTaskGranularityConfig granularitySpec;
@@ -467,20 +441,12 @@ public class InlineSchemaDataSourceCompactionConfig implements DataSourceCompact
     @JsonProperty("taskContext")
     private Map<String, Object> taskContext;
 
-    public Builder()
-    {
-    }
-
-    private Builder(@Nullable final Integer maxRowsPerSegment)
-    {
-      this.maxRowsPerSegment = maxRowsPerSegment;
-    }
-
     public InlineSchemaDataSourceCompactionConfig build()
     {
       return new InlineSchemaDataSourceCompactionConfig(this);
     }
 
+    @JsonProperty("dataSource")
     public Builder forDataSource(String dataSource)
     {
       this.dataSource = dataSource;
@@ -496,13 +462,6 @@ public class InlineSchemaDataSourceCompactionConfig implements DataSourceCompact
     public Builder withInputSegmentSizeBytes(Long inputSegmentSizeBytes)
     {
       this.inputSegmentSizeBytes = inputSegmentSizeBytes;
-      return this;
-    }
-
-    @Deprecated
-    public Builder withMaxRowsPerSegment(Integer maxRowsPerSegment)
-    {
-      this.maxRowsPerSegment = maxRowsPerSegment;
       return this;
     }
 
@@ -523,6 +482,7 @@ public class InlineSchemaDataSourceCompactionConfig implements DataSourceCompact
     )
     {
       this.tuningConfig = tuningConfig;
+      this.invalidRowLimits = null;
       return this;
     }
 

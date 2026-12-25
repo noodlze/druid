@@ -30,9 +30,11 @@ import org.apache.druid.jackson.DefaultObjectMapper;
 import org.apache.druid.segment.IndexSpec;
 import org.apache.druid.segment.data.CompressionStrategy;
 import org.apache.druid.segment.indexing.TuningConfig;
+import org.apache.druid.testing.junit.LoggerCaptureExtension;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.RegisterExtension;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
@@ -44,6 +46,9 @@ import java.util.stream.Stream;
 
 public class CompactionTuningConfigTest
 {
+  @RegisterExtension
+  public final LoggerCaptureExtension logger = new LoggerCaptureExtension(IndexTask.class);
+
   private final ObjectMapper mapper = new DefaultObjectMapper();
 
   @BeforeEach
@@ -71,7 +76,8 @@ public class CompactionTuningConfigTest
   @MethodSource("rowLimitConfigurations")
   public void testBatchTuningConversionPreservesPartitionsSpec(
       final String partitionSettings,
-      @Nullable final PartitionsSpec expectedPartitionsSpec
+      @Nullable final PartitionsSpec expectedPartitionsSpec,
+      final boolean legacyInput
   ) throws IOException
   {
     for (final String type : List.of("index", "index_parallel")) {
@@ -83,34 +89,57 @@ public class CompactionTuningConfigTest
       Assertions.assertEquals(expectedPartitionsSpec, converted.getPartitionsSpec(), type);
       Assertions.assertEquals(12345, converted.getMaxRowsInMemory());
       Assertions.assertEquals(input.getPartitionsSpec(), converted.getPartitionsSpec(), type);
+      Assertions.assertEquals(legacyInput, !logger.getLogEvents().isEmpty());
+      logger.clearLogEvents();
+      Assertions.assertFalse(mapper.valueToTree(converted).has("maxRowsPerSegment"));
+      Assertions.assertFalse(mapper.valueToTree(converted).has("maxTotalRows"));
+      final IndexTask.IndexTuningConfig restored = (IndexTask.IndexTuningConfig) mapper.readValue(
+          mapper.writeValueAsBytes(converted), TuningConfig.class
+      );
+      Assertions.assertEquals(expectedPartitionsSpec, restored.getPartitionsSpec());
     }
   }
 
   private static Stream<Arguments> rowLimitConfigurations()
   {
     return Stream.of(
-        Arguments.of("", null),
+        Arguments.of("", null, false),
+        Arguments.of(
+            ",\"maxRowsPerSegment\":null,\"maxTotalRows\":null", null, false
+        ),
         Arguments.of(
             ",\"maxRowsPerSegment\":100,\"maxTotalRows\":1000",
-            new DynamicPartitionsSpec(100, 1000L)
+            new DynamicPartitionsSpec(100, 1000L), true
+        ),
+        Arguments.of(
+            ",\"maxRowsPerSegment\":\"100\",\"maxTotalRows\":\"1000\"",
+            new DynamicPartitionsSpec(100, 1000L), true
+        ),
+        Arguments.of(
+            ",\"maxRowsPerSegment\":100.0,\"maxTotalRows\":1000.0",
+            new DynamicPartitionsSpec(100, 1000L), true
         ),
         Arguments.of(
             ",\"maxRowsPerSegment\":100",
-            new DynamicPartitionsSpec(100, null)
+            new DynamicPartitionsSpec(100, null), true
         ),
         Arguments.of(
             ",\"maxTotalRows\":1000",
-            new DynamicPartitionsSpec(null, 1000L)
+            new DynamicPartitionsSpec(null, 1000L), true
         ),
         Arguments.of(
             ",\"maxRowsPerSegment\":100,\"maxTotalRows\":1000,"
             + "\"partitionsSpec\":{\"type\":\"dynamic\",\"maxRowsPerSegment\":200,\"maxTotalRows\":2000}",
-            new DynamicPartitionsSpec(200, 2000L)
+            new DynamicPartitionsSpec(200, 2000L), true
+        ),
+        Arguments.of(
+            ",\"partitionsSpec\":{\"type\":\"dynamic\",\"maxRowsPerSegment\":200,\"maxTotalRows\":2000}",
+            new DynamicPartitionsSpec(200, 2000L), false
         ),
         Arguments.of(
             ",\"forceGuaranteedRollup\":true,\"maxRowsPerSegment\":100,\"maxTotalRows\":1000,"
             + "\"partitionsSpec\":{\"type\":\"hashed\",\"numShards\":2}",
-            new HashedPartitionsSpec(null, 2, null)
+            new HashedPartitionsSpec(null, 2, null), true
         )
     );
   }

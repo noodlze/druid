@@ -25,7 +25,6 @@ import com.fasterxml.jackson.databind.jsontype.NamedType;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
-import io.netty.util.SuppressForbidden;
 import org.apache.druid.client.coordinator.CoordinatorClient;
 import org.apache.druid.client.coordinator.NoopCoordinatorClient;
 import org.apache.druid.client.indexing.ClientCompactionIOConfig;
@@ -120,28 +119,30 @@ public class ClientCompactionTaskQuerySerdeTest
       "5000000, -1",
       "null, null"
   }, nullValues = "null")
-  @SuppressForbidden(reason = "ClientCompactionTaskQueryTuningConfig#getMaxRowsPerSegment")
   public void testEarlyLegacyPartitionConversionPreservesNativeExecution(
       final Integer maxRowsPerSegment,
       final Long maxTotalRows
   )
   {
     final UserCompactionTaskQueryTuningConfig tuningConfig = UserCompactionTaskQueryTuningConfig.builder()
-        .maxTotalRows(maxTotalRows)
         .maxRowsInMemory(12345)
         .maxNumConcurrentSubTasks(3)
         .build();
     final ObjectNode legacyTuningJson = MAPPER.valueToTree(tuningConfig);
     legacyTuningJson.put("maxRowsPerSegment", maxRowsPerSegment);
+    legacyTuningJson.put("maxTotalRows", maxTotalRows);
     final ObjectNode legacyConfigJson = MAPPER.createObjectNode().put("dataSource", "dataSource")
         .put("maxRowsPerSegment", maxRowsPerSegment);
-    legacyConfigJson.set("tuningConfig", MAPPER.valueToTree(tuningConfig));
+    final ObjectNode storedTuningJson = MAPPER.valueToTree(tuningConfig);
+    storedTuningJson.put("maxTotalRows", maxTotalRows);
+    legacyConfigJson.set("tuningConfig", storedTuningJson);
     final InlineSchemaDataSourceCompactionConfig config = MAPPER.convertValue(
         legacyConfigJson,
         InlineSchemaDataSourceCompactionConfig.class
     );
     final ClientCompactionTaskQueryTuningConfig modernClientConfig = ClientCompactionTaskQueryTuningConfig.from(config);
-    Assertions.assertEquals(maxRowsPerSegment, modernClientConfig.getMaxRowsPerSegment());
+    Assertions.assertFalse(MAPPER.valueToTree(modernClientConfig).has("maxRowsPerSegment"));
+    Assertions.assertFalse(MAPPER.valueToTree(modernClientConfig).has("maxTotalRows"));
     final CompactionTask.CompactionTuningConfig legacyTaskConfig = CompactionTask.getTuningConfig(
         MAPPER.convertValue(legacyTuningJson, ParallelIndexTuningConfig.class)
     );
@@ -159,6 +160,20 @@ public class ClientCompactionTaskQuerySerdeTest
         maxTotalRows == null || maxTotalRows == -1L ? Long.MAX_VALUE : maxTotalRows,
         ((DynamicPartitionsSpec) modernExecutionConfig.getPartitionsSpec()).getMaxTotalRows()
     );
+  }
+
+  @Test
+  public void testClientReadsLegacyTaskRowLimitsAsPartitionsSpec() throws IOException
+  {
+    final ClientCompactionTaskQueryTuningConfig config = MAPPER.readValue(
+        "{\"maxRowsPerSegment\":100,\"maxTotalRows\":1000}",
+        ClientCompactionTaskQueryTuningConfig.class
+    );
+    Assertions.assertEquals(new DynamicPartitionsSpec(100, 1000L), config.getPartitionsSpec());
+    final ObjectNode json = MAPPER.valueToTree(config);
+    Assertions.assertFalse(json.has("maxRowsPerSegment"));
+    Assertions.assertFalse(json.has("maxTotalRows"));
+    Assertions.assertEquals(config, MAPPER.treeToValue(json, ClientCompactionTaskQueryTuningConfig.class));
   }
 
   @Test
@@ -443,11 +458,9 @@ public class ClientCompactionTaskQuerySerdeTest
             new ClientCompactionIntervalSpec(Intervals.of("2019/2020"), "testSha256OfSortedSegmentIds"), true
         ),
         new ClientCompactionTaskQueryTuningConfig(
-            100,
             new OnheapIncrementalIndex.Spec(true),
             40000,
             2000L,
-            30000L,
             SEGMENTS_SPLIT_HINT_SPEC,
             DYNAMIC_PARTITIONS_SPEC,
             INDEX_SPEC,

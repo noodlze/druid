@@ -305,10 +305,7 @@ public class CompactionStatus
   @Nullable
   public static PartitionsSpec findPartitionsSpecFromConfig(ClientCompactionTaskQueryTuningConfig tuningConfig)
   {
-    final PartitionsSpec partitionsSpecFromTuningConfig = ClientCompactionTaskQueryTuningConfig.resolvePartitionsSpec(
-        tuningConfig,
-        null
-    );
+    final PartitionsSpec partitionsSpecFromTuningConfig = tuningConfig.getPartitionsSpec();
     if (partitionsSpecFromTuningConfig == null) {
       // If not specified, return null so that partitionsSpec is not compared
       return null;

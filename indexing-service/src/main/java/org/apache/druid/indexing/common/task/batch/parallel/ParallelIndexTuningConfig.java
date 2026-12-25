@@ -85,12 +85,10 @@ public class ParallelIndexTuningConfig extends IndexTuningConfig
 
   public ParallelIndexTuningConfig(
       @Deprecated @Nullable final Integer targetPartitionSize,
-      @Deprecated @Nullable final Integer maxRowsPerSegment,
       @Nullable final AppendableIndexSpec appendableIndexSpec,
       @Nullable final Integer maxRowsInMemory,
       @Nullable final Long maxBytesInMemory,
       @Nullable final Boolean skipBytesInMemoryOverheadCheck,
-      @Deprecated @Nullable final Long maxTotalRows,
       @Deprecated @Nullable final Integer numShards,
       @Nullable final SplitHintSpec splitHintSpec,
       @Nullable final PartitionsSpec partitionsSpec,
@@ -129,8 +127,8 @@ public class ParallelIndexTuningConfig extends IndexTuningConfig
                 getPartitionsSpec(
                     Boolean.TRUE.equals(forceGuaranteedRollup),
                     partitionsSpec,
-                    maxRowsPerSegment == null ? targetPartitionSize : maxRowsPerSegment,
-                    maxTotalRows,
+                    targetPartitionSize,
+                    null,
                     numShards,
                     null
                 )
@@ -158,10 +156,6 @@ public class ParallelIndexTuningConfig extends IndexTuningConfig
             .numPersistThreads(numPersistThreads)
     );
 
-    Preconditions.checkArgument(
-        targetPartitionSize == null || maxRowsPerSegment == null,
-        "Can't use targetPartitionSize and maxRowsPerSegment together"
-    );
     if (maxNumSubTasks != null && maxNumConcurrentSubTasks != null) {
       throw new IAE("Can't use both maxNumSubTasks and maxNumConcurrentSubTasks. Use maxNumConcurrentSubTasks instead");
     }

@@ -342,7 +342,7 @@ Added the `druid-opa-authorizer` contributor extension, which enables authorizat
 
 #### Legacy batch ingestion and compaction row limits
 
-Legacy row-limit properties in automatic compaction, native batch ingestion, and manual compaction configurations are deprecated and will be removed in a future release. Existing JSON configurations and public Java APIs remain supported in this release. Use `tuningConfig.partitionsSpec` instead; see the [upgrade notes](upgrade-notes.md#legacy-batch-ingestion-and-compaction-row-limits) for replacements. Keep `maxTotalRows` omitted if it was not explicitly configured; MSQ compaction does not support setting it.
+Automatic compaction, native batch ingestion, and manual compaction continue to accept legacy row-limit JSON in both submissions and saved records, with deprecation warnings for non-null values. Valid legacy limits are converted to `tuningConfig.partitionsSpec` while reading JSON. Deprecated Java row-limit APIs are removed where they are not required by the ingestion engine; see the [upgrade notes](upgrade-notes.md#legacy-batch-ingestion-and-compaction-row-limits) for details.
 
 Automatic compaction now converts legacy row limits to `partitionsSpec` when loading configurations. This can change compaction fingerprints. During a rolling upgrade, an old-version Overlord can unnecessarily compact segments carrying new fingerprints if the stored configuration still uses legacy properties. Suspend affected compaction supervisors until all Overlords have been upgraded.
 

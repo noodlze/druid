@@ -1394,7 +1394,6 @@ public class NewestSegmentFirstPolicyTest
                                null,
                                null,
                                null,
-                               1000L,
                                null,
                                partitionsSpec,
                                IndexSpec.getDefault(),
@@ -1777,7 +1776,6 @@ public class NewestSegmentFirstPolicyTest
                 new OnheapIncrementalIndex.Spec(true),
                 null,
                 null,
-                null,
                 partitionsSpec,
                 IndexSpec.getDefault(),
                 null,
@@ -1803,7 +1801,6 @@ public class NewestSegmentFirstPolicyTest
             new UserCompactionTaskQueryTuningConfig(
                 null,
                 new OnheapIncrementalIndex.Spec(false),
-                null,
                 null,
                 null,
                 partitionsSpec,

@@ -24,8 +24,6 @@ import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.annotation.JsonTypeName;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
-import com.fasterxml.jackson.databind.annotation.JsonPOJOBuilder;
 import com.google.common.base.Optional;
 import com.google.common.base.Preconditions;
 import com.google.common.base.Throwables;
@@ -127,6 +125,7 @@ import java.util.TreeMap;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -1085,7 +1084,7 @@ public class IndexTask extends AbstractBatchIndexTask implements ChatHandler, Pe
 
       this.dataSchema = dataSchema;
       this.ioConfig = ioConfig;
-      this.tuningConfig = tuningConfig == null ? new IndexTuningConfig() : tuningConfig;
+      this.tuningConfig = tuningConfig == null ? IndexTuningConfig.builder().build() : tuningConfig;
     }
 
     @Override
@@ -1189,9 +1188,9 @@ public class IndexTask extends AbstractBatchIndexTask implements ChatHandler, Pe
     }
   }
 
-  @JsonDeserialize(builder = IndexTuningConfig.Builder.class)
   public static class IndexTuningConfig implements AppenderatorConfig
   {
+    private static final AtomicBoolean DEPRECATION_WARNING_EMITTED = new AtomicBoolean();
     private static final int DEFAULT_MAX_PENDING_PERSISTS = 0;
     private static final boolean DEFAULT_GUARANTEE_ROLLUP = false;
     private static final boolean DEFAULT_REPORT_PARSE_EXCEPTIONS = false;
@@ -1230,11 +1229,37 @@ public class IndexTask extends AbstractBatchIndexTask implements ChatHandler, Pe
 
     private final int numPersistThreads;
 
-    protected static void warnDeprecatedRowLimits(@Nullable final Integer maxRowsPerSegment, @Nullable final Long maxTotalRows)
+    /**
+     * Resolves the partitionsSpec from deprecated JSON properties. Used only by the JSON creators.
+     */
+    @Nullable
+    protected static PartitionsSpec resolveLegacyPartitionsSpec(
+        @Nullable final Boolean forceGuaranteedRollup,
+        @Nullable final PartitionsSpec partitionsSpec,
+        @Nullable final Integer targetPartitionSize,
+        @Nullable final Integer maxRowsPerSegment,
+        @Nullable final Long maxTotalRows,
+        @Nullable final Integer numShards,
+        @Nullable final List<String> partitionDimensions
+    )
     {
-      if (maxRowsPerSegment != null || maxTotalRows != null) {
+      if ((maxRowsPerSegment != null || maxTotalRows != null)
+          && DEPRECATION_WARNING_EMITTED.compareAndSet(false, true)) {
         log.warn("Properties[maxRowsPerSegment, maxTotalRows] are deprecated. Use tuningConfig.partitionsSpec instead.");
       }
+      final PartitionsSpec resolved = getPartitionsSpec(
+          Boolean.TRUE.equals(forceGuaranteedRollup),
+          partitionsSpec,
+          maxRowsPerSegment == null ? targetPartitionSize : maxRowsPerSegment,
+          maxTotalRows,
+          numShards,
+          partitionDimensions
+      );
+      Preconditions.checkArgument(
+          targetPartitionSize == null || maxRowsPerSegment == null,
+          "Can't use targetPartitionSize and maxRowsPerSegment together"
+      );
+      return resolved;
     }
 
     @Nullable
@@ -1277,44 +1302,48 @@ public class IndexTask extends AbstractBatchIndexTask implements ChatHandler, Pe
       }
     }
 
-    public IndexTuningConfig(
-        @Deprecated @Nullable final Integer targetPartitionSize,
-        @Nullable final AppendableIndexSpec appendableIndexSpec,
-        @Nullable final Integer maxRowsInMemory,
-        @Nullable final Long maxBytesInMemory,
-        @Nullable final Boolean skipBytesInMemoryOverheadCheck,
-        @Deprecated @Nullable final Integer rowFlushBoundary_forBackCompatibility,
-        @Deprecated @Nullable final Integer numShards,
-        @Deprecated @Nullable final List<String> partitionDimensions,
-        @Nullable final PartitionsSpec partitionsSpec,
-        @Nullable final IndexSpec indexSpec,
-        @Nullable final IndexSpec indexSpecForIntermediatePersists,
-        @Nullable final Integer maxPendingPersists,
-        @Nullable final Boolean forceGuaranteedRollup,
-        @Deprecated @Nullable final Boolean reportParseExceptions,
-        @Deprecated @Nullable final Long publishTimeout,
-        @Nullable final Long pushTimeout,
-        @Nullable final SegmentWriteOutMediumFactory segmentWriteOutMediumFactory,
-        @Nullable final Boolean logParseExceptions,
-        @Nullable final Integer maxParseExceptions,
-        @Nullable final Integer maxSavedParseExceptions,
-        @Nullable final Integer maxColumnsToMerge,
-        @Nullable final Long awaitSegmentAvailabilityTimeoutMillis,
-        @Nullable final Integer numPersistThreads
+    @JsonCreator
+    private IndexTuningConfig(
+        @JsonProperty("targetPartitionSize") @Deprecated @Nullable final Integer targetPartitionSize,
+        @JsonProperty("maxRowsPerSegment") @Deprecated @Nullable final Integer maxRowsPerSegment,
+        @JsonProperty("appendableIndexSpec") @Nullable final AppendableIndexSpec appendableIndexSpec,
+        @JsonProperty("maxRowsInMemory") @Nullable final Integer maxRowsInMemory,
+        @JsonProperty("maxBytesInMemory") @Nullable final Long maxBytesInMemory,
+        @JsonProperty("skipBytesInMemoryOverheadCheck") @Nullable final Boolean skipBytesInMemoryOverheadCheck,
+        @JsonProperty("maxTotalRows") @Deprecated @Nullable final Long maxTotalRows,
+        @JsonProperty("rowFlushBoundary") @Deprecated @Nullable final Integer rowFlushBoundary,
+        @JsonProperty("numShards") @Deprecated @Nullable final Integer numShards,
+        @JsonProperty("partitionDimensions") @Deprecated @Nullable final List<String> partitionDimensions,
+        @JsonProperty("partitionsSpec") @Nullable final PartitionsSpec partitionsSpec,
+        @JsonProperty("indexSpec") @Nullable final IndexSpec indexSpec,
+        @JsonProperty("indexSpecForIntermediatePersists") @Nullable final IndexSpec indexSpecForIntermediatePersists,
+        @JsonProperty("maxPendingPersists") @Nullable final Integer maxPendingPersists,
+        @JsonProperty("forceGuaranteedRollup") @Nullable final Boolean forceGuaranteedRollup,
+        @JsonProperty("reportParseExceptions") @Deprecated @Nullable final Boolean reportParseExceptions,
+        @JsonProperty("publishTimeout") @Deprecated @Nullable final Long publishTimeout,
+        @JsonProperty("pushTimeout") @Nullable final Long pushTimeout,
+        @JsonProperty("segmentWriteOutMediumFactory") @Nullable final SegmentWriteOutMediumFactory segmentWriteOutMediumFactory,
+        @JsonProperty("logParseExceptions") @Nullable final Boolean logParseExceptions,
+        @JsonProperty("maxParseExceptions") @Nullable final Integer maxParseExceptions,
+        @JsonProperty("maxSavedParseExceptions") @Nullable final Integer maxSavedParseExceptions,
+        @JsonProperty("maxColumnsToMerge") @Nullable final Integer maxColumnsToMerge,
+        @JsonProperty("awaitSegmentAvailabilityTimeoutMillis") @Nullable final Long awaitSegmentAvailabilityTimeoutMillis,
+        @JsonProperty("numPersistThreads") @Nullable final Integer numPersistThreads
     )
     {
       this(
-          new Builder<>()
+          builder()
               .appendableIndexSpec(appendableIndexSpec)
-              .maxRowsInMemory(maxRowsInMemory != null ? maxRowsInMemory : rowFlushBoundary_forBackCompatibility)
+              .maxRowsInMemory(maxRowsInMemory != null ? maxRowsInMemory : rowFlushBoundary)
               .maxBytesInMemory(maxBytesInMemory)
               .skipBytesInMemoryOverheadCheck(skipBytesInMemoryOverheadCheck)
               .partitionsSpec(
-                  getPartitionsSpec(
-                      Boolean.TRUE.equals(forceGuaranteedRollup),
+                  resolveLegacyPartitionsSpec(
+                      forceGuaranteedRollup,
                       partitionsSpec,
                       targetPartitionSize,
-                      null,
+                      maxRowsPerSegment,
+                      maxTotalRows,
                       numShards,
                       partitionDimensions
                   )
@@ -1337,12 +1366,18 @@ public class IndexTask extends AbstractBatchIndexTask implements ChatHandler, Pe
 
     protected IndexTuningConfig(final Builder<?> builder)
     {
-      final Integer maxRowsInMemory = builder.maxRowsInMemory == null
-                                      ? builder.rowFlushBoundary : builder.maxRowsInMemory;
-      final Long pushTimeout = builder.pushTimeout == null ? builder.publishTimeout : builder.pushTimeout;
-      final PartitionsSpec partitionsSpec = builder.resolvePartitionsSpec();
+      final PartitionsSpec partitionsSpec = getPartitionsSpec(
+          Boolean.TRUE.equals(builder.forceGuaranteedRollup),
+          builder.partitionsSpec,
+          null,
+          null,
+          null,
+          null
+      );
       this.appendableIndexSpec = builder.appendableIndexSpec == null ? DEFAULT_APPENDABLE_INDEX : builder.appendableIndexSpec;
-      this.maxRowsInMemory = maxRowsInMemory == null ? TuningConfig.DEFAULT_MAX_ROWS_IN_MEMORY_BATCH : maxRowsInMemory;
+      this.maxRowsInMemory = builder.maxRowsInMemory == null
+                             ? TuningConfig.DEFAULT_MAX_ROWS_IN_MEMORY_BATCH
+                             : builder.maxRowsInMemory;
       // initializing this to 0, it will be lazily initialized to a value
       // @see #getMaxBytesInMemoryOrDefault()
       this.maxBytesInMemory = builder.maxBytesInMemory == null ? 0 : builder.maxBytesInMemory;
@@ -1360,7 +1395,7 @@ public class IndexTask extends AbstractBatchIndexTask implements ChatHandler, Pe
       this.reportParseExceptions = builder.reportParseExceptions == null
                                    ? DEFAULT_REPORT_PARSE_EXCEPTIONS
                                    : builder.reportParseExceptions;
-      this.pushTimeout = pushTimeout == null ? DEFAULT_PUSH_TIMEOUT : pushTimeout;
+      this.pushTimeout = builder.pushTimeout == null ? DEFAULT_PUSH_TIMEOUT : builder.pushTimeout;
       this.basePersistDirectory = builder.basePersistDirectory;
 
       this.segmentWriteOutMediumFactory = builder.segmentWriteOutMediumFactory;
@@ -1387,13 +1422,6 @@ public class IndexTask extends AbstractBatchIndexTask implements ChatHandler, Pe
       this.numPersistThreads = builder.numPersistThreads == null ?
                                 DEFAULT_NUM_PERSIST_THREADS : Math.max(builder.numPersistThreads, DEFAULT_NUM_PERSIST_THREADS);
     }
-
-    private IndexTuningConfig()
-    {
-      this(new Builder<>());
-    }
-
-
 
     @Override
     public IndexTuningConfig withBasePersistDirectory(File dir)
@@ -1685,61 +1713,27 @@ public class IndexTask extends AbstractBatchIndexTask implements ChatHandler, Pe
       return new Builder<>(this);
     }
 
-    @JsonPOJOBuilder(withPrefix = "")
     public static class Builder<B extends Builder<B>>
     {
-      @JsonProperty("appendableIndexSpec")
       protected AppendableIndexSpec appendableIndexSpec;
-      @JsonProperty("maxRowsInMemory")
       protected Integer maxRowsInMemory;
-      @JsonProperty("maxBytesInMemory")
       protected Long maxBytesInMemory;
-      @JsonProperty("skipBytesInMemoryOverheadCheck")
       protected Boolean skipBytesInMemoryOverheadCheck;
-      @JsonProperty("partitionsSpec")
       protected PartitionsSpec partitionsSpec;
-      @JsonProperty("indexSpec")
       protected IndexSpec indexSpec;
-      @JsonProperty("indexSpecForIntermediatePersists")
       protected IndexSpec indexSpecForIntermediatePersists;
-      @JsonProperty("maxPendingPersists")
       protected Integer maxPendingPersists;
-      @JsonProperty("forceGuaranteedRollup")
       protected Boolean forceGuaranteedRollup;
-      @JsonProperty("reportParseExceptions")
       protected Boolean reportParseExceptions;
-      @JsonProperty("pushTimeout")
       protected Long pushTimeout;
       protected File basePersistDirectory;
-      @JsonProperty("segmentWriteOutMediumFactory")
       protected SegmentWriteOutMediumFactory segmentWriteOutMediumFactory;
-      @JsonProperty("logParseExceptions")
       protected Boolean logParseExceptions;
-      @JsonProperty("maxParseExceptions")
       protected Integer maxParseExceptions;
-      @JsonProperty("maxSavedParseExceptions")
       protected Integer maxSavedParseExceptions;
-      @JsonProperty("maxColumnsToMerge")
       protected Integer maxColumnsToMerge;
-      @JsonProperty("awaitSegmentAvailabilityTimeoutMillis")
       protected Long awaitSegmentAvailabilityTimeoutMillis;
-      @JsonProperty("numPersistThreads")
       protected Integer numPersistThreads;
-
-      @JsonProperty("targetPartitionSize")
-      private Integer targetPartitionSize;
-      @JsonProperty("numShards")
-      private Integer numShards;
-      @JsonProperty("partitionDimensions")
-      private List<String> partitionDimensions;
-      @JsonProperty("rowFlushBoundary")
-      private Integer rowFlushBoundary;
-      @JsonProperty("publishTimeout")
-      private Long publishTimeout;
-      @JsonProperty("maxRowsPerSegment")
-      private Integer maxRowsPerSegment;
-      @JsonProperty("maxTotalRows")
-      private Long maxTotalRows;
 
       public Builder()
       {
@@ -1772,24 +1766,6 @@ public class IndexTask extends AbstractBatchIndexTask implements ChatHandler, Pe
       protected B self()
       {
         return (B) this;
-      }
-
-      private PartitionsSpec resolvePartitionsSpec()
-      {
-        warnDeprecatedRowLimits(maxRowsPerSegment, maxTotalRows);
-        final PartitionsSpec resolved = getPartitionsSpec(
-            Boolean.TRUE.equals(forceGuaranteedRollup),
-            partitionsSpec,
-            maxRowsPerSegment == null ? targetPartitionSize : maxRowsPerSegment,
-            maxTotalRows,
-            numShards,
-            partitionDimensions
-        );
-        Preconditions.checkArgument(
-            targetPartitionSize == null || maxRowsPerSegment == null,
-            "Can't use targetPartitionSize and maxRowsPerSegment together"
-        );
-        return resolved;
       }
 
       public B appendableIndexSpec(@Nullable final AppendableIndexSpec value)

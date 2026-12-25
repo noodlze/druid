@@ -19,9 +19,9 @@
 
 package org.apache.druid.server.coordinator;
 
+import com.fasterxml.jackson.annotation.JsonCreator;
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonProperty;
-import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
-import com.fasterxml.jackson.databind.annotation.JsonPOJOBuilder;
 import org.apache.druid.client.indexing.ClientCompactionTaskQueryTuningConfig;
 import org.apache.druid.data.input.SplitHintSpec;
 import org.apache.druid.indexer.partitions.DynamicPartitionsSpec;
@@ -33,38 +33,66 @@ import org.apache.druid.segment.writeout.SegmentWriteOutMediumFactory;
 import org.joda.time.Duration;
 
 import javax.annotation.Nullable;
+import java.util.concurrent.atomic.AtomicBoolean;
 
-@JsonDeserialize(builder = UserCompactionTaskQueryTuningConfig.JsonBuilder.class)
 public class UserCompactionTaskQueryTuningConfig extends ClientCompactionTaskQueryTuningConfig
 {
-  public UserCompactionTaskQueryTuningConfig(
-      @Nullable final Integer maxRowsInMemory,
-      @Nullable final AppendableIndexSpec appendableIndexSpec,
-      @Nullable final Long maxBytesInMemory,
-      @Nullable final SplitHintSpec splitHintSpec,
-      @Nullable final PartitionsSpec partitionsSpec,
-      @Nullable final IndexSpec indexSpec,
-      @Nullable final IndexSpec indexSpecForIntermediatePersists,
-      @Nullable final Integer maxPendingPersists,
-      @Nullable final Long pushTimeout,
-      @Nullable final SegmentWriteOutMediumFactory segmentWriteOutMediumFactory,
-      @Nullable final Integer maxNumConcurrentSubTasks,
-      @Nullable final Integer maxRetry,
-      @Nullable final Long taskStatusCheckPeriodMs,
-      @Nullable final Duration chatHandlerTimeout,
-      @Nullable final Integer chatHandlerNumRetries,
-      @Nullable final Integer maxNumSegmentsToMerge,
-      @Nullable final Integer totalNumMergeTasks,
-      @Nullable final Integer maxColumnsToMerge
+  private static final Logger log = new Logger(UserCompactionTaskQueryTuningConfig.class);
+  private static final AtomicBoolean DEPRECATION_WARNING_EMITTED = new AtomicBoolean();
+
+  /**
+   * Legacy {@code maxTotalRows} read from JSON when it was used to derive the partitionsSpec. Not serialized and not
+   * part of equality; it lets {@link InlineSchemaDataSourceCompactionConfig} combine it with its legacy
+   * {@code maxRowsPerSegment}.
+   */
+  @Nullable
+  private final Long legacyMaxTotalRows;
+
+  protected UserCompactionTaskQueryTuningConfig(final Builder builder)
+  {
+    this(builder, null);
+  }
+
+  private UserCompactionTaskQueryTuningConfig(final Builder builder, @Nullable final Long legacyMaxTotalRows)
+  {
+    super(builder);
+    this.legacyMaxTotalRows = legacyMaxTotalRows;
+  }
+
+  @JsonCreator
+  private UserCompactionTaskQueryTuningConfig(
+      @JsonProperty("maxRowsInMemory") @Nullable final Integer maxRowsInMemory,
+      @JsonProperty("appendableIndexSpec") @Nullable final AppendableIndexSpec appendableIndexSpec,
+      @JsonProperty("maxBytesInMemory") @Nullable final Long maxBytesInMemory,
+      @JsonProperty("maxTotalRows") @Deprecated @Nullable final Long maxTotalRows,
+      @JsonProperty("splitHintSpec") @Nullable final SplitHintSpec splitHintSpec,
+      @JsonProperty("partitionsSpec") @Nullable final PartitionsSpec partitionsSpec,
+      @JsonProperty("indexSpec") @Nullable final IndexSpec indexSpec,
+      @JsonProperty("indexSpecForIntermediatePersists") @Nullable final IndexSpec indexSpecForIntermediatePersists,
+      @JsonProperty("maxPendingPersists") @Nullable final Integer maxPendingPersists,
+      @JsonProperty("pushTimeout") @Nullable final Long pushTimeout,
+      @JsonProperty("segmentWriteOutMediumFactory") @Nullable final SegmentWriteOutMediumFactory segmentWriteOutMediumFactory,
+      @JsonProperty("maxNumConcurrentSubTasks") @Nullable final Integer maxNumConcurrentSubTasks,
+      @JsonProperty("maxRetry") @Nullable final Integer maxRetry,
+      @JsonProperty("taskStatusCheckPeriodMs") @Nullable final Long taskStatusCheckPeriodMs,
+      @JsonProperty("chatHandlerTimeout") @Nullable final Duration chatHandlerTimeout,
+      @JsonProperty("chatHandlerNumRetries") @Nullable final Integer chatHandlerNumRetries,
+      @JsonProperty("maxNumSegmentsToMerge") @Nullable final Integer maxNumSegmentsToMerge,
+      @JsonProperty("totalNumMergeTasks") @Nullable final Integer totalNumMergeTasks,
+      @JsonProperty("maxColumnsToMerge") @Nullable final Integer maxColumnsToMerge
   )
   {
     this(
-        new Builder()
-            .maxRowsInMemory(maxRowsInMemory)
+        builder()
             .appendableIndexSpec(appendableIndexSpec)
+            .maxRowsInMemory(maxRowsInMemory)
             .maxBytesInMemory(maxBytesInMemory)
             .splitHintSpec(splitHintSpec)
-            .partitionsSpec(partitionsSpec)
+            .partitionsSpec(
+                partitionsSpec == null && maxTotalRows != null
+                ? new DynamicPartitionsSpec(null, maxTotalRows)
+                : partitionsSpec
+            )
             .indexSpec(indexSpec)
             .indexSpecForIntermediatePersists(indexSpecForIntermediatePersists)
             .maxPendingPersists(maxPendingPersists)
@@ -77,13 +105,19 @@ public class UserCompactionTaskQueryTuningConfig extends ClientCompactionTaskQue
             .chatHandlerNumRetries(chatHandlerNumRetries)
             .maxNumSegmentsToMerge(maxNumSegmentsToMerge)
             .totalNumMergeTasks(totalNumMergeTasks)
-            .maxColumnsToMerge(maxColumnsToMerge)
+            .maxColumnsToMerge(maxColumnsToMerge),
+        partitionsSpec == null ? maxTotalRows : null
     );
+    if (maxTotalRows != null && DEPRECATION_WARNING_EMITTED.compareAndSet(false, true)) {
+      log.warn("Property[maxTotalRows] is deprecated. Use partitionsSpec.maxTotalRows instead.");
+    }
   }
 
-  protected UserCompactionTaskQueryTuningConfig(final Builder builder)
+  @JsonIgnore
+  @Nullable
+  Long getLegacyMaxTotalRows()
   {
-    super(builder);
+    return legacyMaxTotalRows;
   }
 
   @Override
@@ -96,9 +130,6 @@ public class UserCompactionTaskQueryTuningConfig extends ClientCompactionTaskQue
   {
     return new Builder();
   }
-
-  /** Keeps legacy input at the JSON boundary until the enclosing config supplies its row limit. */
-
 
   public static class Builder extends ClientCompactionTaskQueryTuningConfig.Builder<Builder>
   {
@@ -224,41 +255,6 @@ public class UserCompactionTaskQueryTuningConfig extends ClientCompactionTaskQue
     public UserCompactionTaskQueryTuningConfig build()
     {
       return new UserCompactionTaskQueryTuningConfig(this);
-    }
-  }
-
-  @JsonPOJOBuilder(withPrefix = "")
-  static class JsonBuilder extends Builder
-  {
-    private static final Logger log = new Logger(JsonBuilder.class);
-    Long maxTotalRows;
-
-    @JsonProperty("maxTotalRows")
-    private void readMaxTotalRows(@Nullable final Long value)
-    {
-      maxTotalRows = value;
-      if (value != null) {
-        log.warn("Property[maxTotalRows] is deprecated. Use partitionsSpec.maxTotalRows instead.");
-      }
-    }
-
-    @Override
-    public UserCompactionTaskQueryTuningConfig build()
-    {
-      return build(null);
-    }
-
-    UserCompactionTaskQueryTuningConfig buildModern()
-    {
-      return super.build();
-    }
-
-    UserCompactionTaskQueryTuningConfig build(@Nullable final Integer maxRowsPerSegment)
-    {
-      if (partitionsSpec == null && (maxRowsPerSegment != null || maxTotalRows != null)) {
-        partitionsSpec(new DynamicPartitionsSpec(maxRowsPerSegment, maxTotalRows));
-      }
-      return super.build();
     }
   }
 }

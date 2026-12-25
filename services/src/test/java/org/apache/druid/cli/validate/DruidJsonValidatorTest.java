@@ -109,31 +109,14 @@ public class DruidJsonValidatorTest
                 false
             ),
 
-            new IndexTask.IndexTuningConfig(
-                null,
-                null,
-                10,
-                null,
-                null,
-                null,
-                null,
-                null,
-                new DynamicPartitionsSpec(10000, null),
-                IndexSpec.getDefault(),
-                null,
-                3,
-                false,
-                null,
-                null,
-                null,
-                null,
-                null,
-                null,
-                null,
-                null,
-                null,
-                2
-            )
+            IndexTask.IndexTuningConfig.builder()
+                .maxRowsInMemory(10)
+                .partitionsSpec(new DynamicPartitionsSpec(10000, null))
+                .indexSpec(IndexSpec.getDefault())
+                .maxPendingPersists(3)
+                .forceGuaranteedRollup(false)
+                .numPersistThreads(2)
+                .build()
         ),
         null
     );

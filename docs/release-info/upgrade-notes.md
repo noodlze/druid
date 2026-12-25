@@ -32,7 +32,7 @@ For the full release notes for a specific version, see the [releases page](https
 
 #### Legacy batch ingestion and compaction row limits
 
-Automatic compaction, native batch ingestion, and manual compaction continue to accept the legacy row-limit properties listed below in both submissions and saved records. Non-null values produce a deprecation warning; null values are treated as omitted. Druid converts valid limits to `tuningConfig.partitionsSpec` while reading JSON. Use the modern form in new configurations:
+Automatic compaction, native batch ingestion, and manual compaction continue to accept the legacy row-limit properties listed below in both submissions and saved records. Each deprecation warning is logged at most once per JVM for non-null values; null values are treated as omitted. Druid converts valid limits to `tuningConfig.partitionsSpec` while reading JSON. Use the modern form in new configurations:
 
 | Legacy property | Replacement |
 |---|---|
@@ -45,9 +45,11 @@ Keep `maxTotalRows` omitted if it was not explicitly configured. MSQ compaction 
 
 Automatic compaction now converts legacy row limits to `partitionsSpec` when loading configurations. This can change compaction fingerprints. Detailed settings comparisons avoid unnecessary compaction when the previous settings are available. During a rolling upgrade, an old-version Overlord can unnecessarily compact segments carrying new fingerprints if the stored configuration still uses legacy properties. Suspend affected compaction supervisors until all Overlords have been upgraded.
 
-The deprecated row-limit getters, setters, and constructor arguments on automatic-compaction configuration classes are removed. Batch and manual-compaction constructors now take `partitionsSpec` instead of the legacy row-limit arguments. The row-limit methods required by the ingestion engine remain available but are no longer serialized as legacy JSON properties. Java callers must rebuild against the updated APIs.
+The deprecated row-limit getters, setters, and constructor arguments on automatic-compaction configuration classes are removed. Use the tuning configuration class’s `builder()` method and set row limits through `partitionsSpec(...)` instead of positional constructors. The row-limit methods required by the ingestion engine remain available but are no longer serialized as legacy JSON properties. Java callers must rebuild against the updated APIs.
 
-Invalid stored automatic-compaction configurations remain readable and can be deleted or replaced with valid settings. Their invalid limits are preserved during unrelated updates and fail validation before compaction. Valid configurations and task specifications serialize using `partitionsSpec` when persisted. Historical records are not rewritten in bulk.
+Legacy limits that need conversion now reject `0` and negative values other than `-1` while reading JSON, rather than when compaction runs. Before upgrading, repair or remove automatic-compaction configurations containing these values. One invalid entry can prevent loading the shared compaction configuration and block updates and deletes for every datasource. If already upgraded, restore the previous version to repair or delete the entry, then upgrade again.
+
+Valid configurations and task specifications serialize using `partitionsSpec` when persisted. Historical records are not rewritten in bulk.
 
 Batch ingestion and manual compaction already convert legacy fields during configuration construction. Their default limits are unchanged. See [Configure row limits](../data-management/automatic-compaction.md#configure-row-limits) and [Native batch ingestion tuning configuration](../ingestion/native-batch.md#tuningconfig) for details.
 

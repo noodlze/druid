@@ -2070,26 +2070,10 @@ public class CompactSegmentsTest
 
   private UserCompactionTaskQueryTuningConfig getTuningConfig(@Nullable Integer maxNumConcurrentSubTasks)
   {
-    return new UserCompactionTaskQueryTuningConfig(
-        null,
-        null,
-        null,
-        null,
-        partitionsSpec,
-        null,
-        null,
-        null,
-        null,
-        null,
-        maxNumConcurrentSubTasks,
-        null,
-        null,
-        null,
-        null,
-        null,
-        null,
-        null
-    );
+    return UserCompactionTaskQueryTuningConfig.builder()
+        .partitionsSpec(partitionsSpec)
+        .maxNumConcurrentSubTasks(maxNumConcurrentSubTasks)
+        .build();
   }
 
   public static class StaticUtilsTest

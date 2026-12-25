@@ -91,26 +91,12 @@ public class AutoCompactionUpgradeTest extends EmbeddedClusterTestBase
         .forDataSource(dataSource)
         .withSkipOffsetFromLatest(newSkipOffset)
         .withTuningConfig(
-            new UserCompactionTaskQueryTuningConfig(
-                null,
-                null,
-                null,
-                new MaxSizeSplitHintSpec(null, 1),
-                newPartitionsSpec,
-                null,
-                null,
-                null,
-                null,
-                null,
-                1,
-                null,
-                null,
-                null,
-                null,
-                null,
-                1,
-                null
-            )
+            UserCompactionTaskQueryTuningConfig.builder()
+                .splitHintSpec(new MaxSizeSplitHintSpec(null, 1))
+                .partitionsSpec(newPartitionsSpec)
+                .maxNumConcurrentSubTasks(1)
+                .totalNumMergeTasks(1)
+                .build()
         )
         .withGranularitySpec(
             new UserCompactionTaskGranularityConfig(Granularities.YEAR, null, null)

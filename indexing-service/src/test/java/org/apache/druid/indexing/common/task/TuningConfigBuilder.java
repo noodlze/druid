@@ -22,6 +22,7 @@ package org.apache.druid.indexing.common.task;
 import org.apache.druid.data.input.SplitHintSpec;
 import org.apache.druid.indexer.partitions.PartitionsSpec;
 import org.apache.druid.indexing.common.task.batch.parallel.ParallelIndexTuningConfig;
+import org.apache.druid.java.util.common.IAE;
 import org.apache.druid.segment.IndexSpec;
 import org.apache.druid.segment.incremental.AppendableIndexSpec;
 import org.apache.druid.segment.writeout.SegmentWriteOutMediumFactory;
@@ -317,36 +318,39 @@ public abstract class TuningConfigBuilder<Self extends TuningConfigBuilder<Self,
     );
   }
 
+  protected Integer resolveMaxNumConcurrentSubTasks()
+  {
+    if (maxNumSubTasks != null && maxNumConcurrentSubTasks != null) {
+      throw new IAE("Can't use both maxNumSubTasks and maxNumConcurrentSubTasks. Use maxNumConcurrentSubTasks instead");
+    }
+    return maxNumConcurrentSubTasks == null ? maxNumSubTasks : maxNumConcurrentSubTasks;
+  }
+
   public static class Index extends TuningConfigBuilder<Index, IndexTask.IndexTuningConfig>
   {
     @Override
     public IndexTask.IndexTuningConfig build()
     {
-      return new IndexTask.IndexTuningConfig(
-          targetPartitionSize,
-          appendableIndexSpec,
-          maxRowsInMemory,
-          maxBytesInMemory,
-          skipBytesInMemoryOverheadCheck,
-          null,
-          numShards,
-          null,
-          resolvePartitionsSpec(),
-          indexSpec,
-          indexSpecForIntermediatePersists,
-          maxPendingPersists,
-          forceGuaranteedRollup,
-          reportParseExceptions,
-          publishTimeout,
-          pushTimeout,
-          segmentWriteOutMediumFactory,
-          logParseExceptions,
-          maxParseExceptions,
-          maxSavedParseExceptions,
-          maxColumnsToMerge,
-          awaitSegmentAvailabilityTimeoutMillis,
-          numPersistThreads
-      );
+      return IndexTask.IndexTuningConfig.builder()
+          .appendableIndexSpec(appendableIndexSpec)
+          .maxRowsInMemory(maxRowsInMemory)
+          .maxBytesInMemory(maxBytesInMemory)
+          .skipBytesInMemoryOverheadCheck(skipBytesInMemoryOverheadCheck)
+          .partitionsSpec(resolvePartitionsSpec())
+          .indexSpec(indexSpec)
+          .indexSpecForIntermediatePersists(indexSpecForIntermediatePersists)
+          .maxPendingPersists(maxPendingPersists)
+          .forceGuaranteedRollup(forceGuaranteedRollup)
+          .reportParseExceptions(reportParseExceptions)
+          .pushTimeout(pushTimeout == null ? publishTimeout : pushTimeout)
+          .segmentWriteOutMediumFactory(segmentWriteOutMediumFactory)
+          .logParseExceptions(logParseExceptions)
+          .maxParseExceptions(maxParseExceptions)
+          .maxSavedParseExceptions(maxSavedParseExceptions)
+          .maxColumnsToMerge(maxColumnsToMerge)
+          .awaitSegmentAvailabilityTimeoutMillis(awaitSegmentAvailabilityTimeoutMillis)
+          .numPersistThreads(numPersistThreads)
+          .build();
     }
   }
 
@@ -355,38 +359,35 @@ public abstract class TuningConfigBuilder<Self extends TuningConfigBuilder<Self,
     @Override
     public ParallelIndexTuningConfig build()
     {
-      return new ParallelIndexTuningConfig(
-          targetPartitionSize,
-          appendableIndexSpec,
-          maxRowsInMemory,
-          maxBytesInMemory,
-          skipBytesInMemoryOverheadCheck,
-          numShards,
-          splitHintSpec,
-          resolvePartitionsSpec(),
-          indexSpec,
-          indexSpecForIntermediatePersists,
-          maxPendingPersists,
-          forceGuaranteedRollup,
-          reportParseExceptions,
-          pushTimeout,
-          segmentWriteOutMediumFactory,
-          maxNumSubTasks,
-          maxNumConcurrentSubTasks,
-          maxRetry,
-          taskStatusCheckPeriodMs,
-          chatHandlerTimeout,
-          chatHandlerNumRetries,
-          maxNumSegmentsToMerge,
-          totalNumMergeTasks,
-          logParseExceptions,
-          maxParseExceptions,
-          maxSavedParseExceptions,
-          maxColumnsToMerge,
-          awaitSegmentAvailabilityTimeoutMillis,
-          maxAllowedLockCount,
-          numPersistThreads
-      );
+      return ParallelIndexTuningConfig.builder()
+          .appendableIndexSpec(appendableIndexSpec)
+          .maxRowsInMemory(maxRowsInMemory)
+          .maxBytesInMemory(maxBytesInMemory)
+          .skipBytesInMemoryOverheadCheck(skipBytesInMemoryOverheadCheck)
+          .splitHintSpec(splitHintSpec)
+          .partitionsSpec(resolvePartitionsSpec())
+          .indexSpec(indexSpec)
+          .indexSpecForIntermediatePersists(indexSpecForIntermediatePersists)
+          .maxPendingPersists(maxPendingPersists)
+          .forceGuaranteedRollup(forceGuaranteedRollup)
+          .reportParseExceptions(reportParseExceptions)
+          .pushTimeout(pushTimeout)
+          .segmentWriteOutMediumFactory(segmentWriteOutMediumFactory)
+          .maxNumConcurrentSubTasks(resolveMaxNumConcurrentSubTasks())
+          .maxRetry(maxRetry)
+          .taskStatusCheckPeriodMs(taskStatusCheckPeriodMs)
+          .chatHandlerTimeout(chatHandlerTimeout)
+          .chatHandlerNumRetries(chatHandlerNumRetries)
+          .maxNumSegmentsToMerge(maxNumSegmentsToMerge)
+          .totalNumMergeTasks(totalNumMergeTasks)
+          .logParseExceptions(logParseExceptions)
+          .maxParseExceptions(maxParseExceptions)
+          .maxSavedParseExceptions(maxSavedParseExceptions)
+          .maxColumnsToMerge(maxColumnsToMerge)
+          .awaitSegmentAvailabilityTimeoutMillis(awaitSegmentAvailabilityTimeoutMillis)
+          .maxAllowedLockCount(maxAllowedLockCount)
+          .numPersistThreads(numPersistThreads)
+          .build();
     }
   }
 
@@ -395,37 +396,34 @@ public abstract class TuningConfigBuilder<Self extends TuningConfigBuilder<Self,
     @Override
     public CompactionTask.CompactionTuningConfig build()
     {
-      return new CompactionTask.CompactionTuningConfig(
-          targetPartitionSize,
-          appendableIndexSpec,
-          maxRowsInMemory,
-          maxBytesInMemory,
-          skipBytesInMemoryOverheadCheck,
-          numShards,
-          splitHintSpec,
-          resolvePartitionsSpec(),
-          indexSpec,
-          indexSpecForIntermediatePersists,
-          maxPendingPersists,
-          forceGuaranteedRollup,
-          reportParseExceptions,
-          pushTimeout,
-          segmentWriteOutMediumFactory,
-          maxNumSubTasks,
-          maxNumConcurrentSubTasks,
-          maxRetry,
-          taskStatusCheckPeriodMs,
-          chatHandlerTimeout,
-          chatHandlerNumRetries,
-          maxNumSegmentsToMerge,
-          totalNumMergeTasks,
-          logParseExceptions,
-          maxParseExceptions,
-          maxSavedParseExceptions,
-          maxColumnsToMerge,
-          awaitSegmentAvailabilityTimeoutMillis,
-          numPersistThreads
-      );
+      return CompactionTask.CompactionTuningConfig.builder()
+          .appendableIndexSpec(appendableIndexSpec)
+          .maxRowsInMemory(maxRowsInMemory)
+          .maxBytesInMemory(maxBytesInMemory)
+          .skipBytesInMemoryOverheadCheck(skipBytesInMemoryOverheadCheck)
+          .splitHintSpec(splitHintSpec)
+          .partitionsSpec(resolvePartitionsSpec())
+          .indexSpec(indexSpec)
+          .indexSpecForIntermediatePersists(indexSpecForIntermediatePersists)
+          .maxPendingPersists(maxPendingPersists)
+          .forceGuaranteedRollup(forceGuaranteedRollup)
+          .reportParseExceptions(reportParseExceptions)
+          .pushTimeout(pushTimeout)
+          .segmentWriteOutMediumFactory(segmentWriteOutMediumFactory)
+          .maxNumConcurrentSubTasks(resolveMaxNumConcurrentSubTasks())
+          .maxRetry(maxRetry)
+          .taskStatusCheckPeriodMs(taskStatusCheckPeriodMs)
+          .chatHandlerTimeout(chatHandlerTimeout)
+          .chatHandlerNumRetries(chatHandlerNumRetries)
+          .maxNumSegmentsToMerge(maxNumSegmentsToMerge)
+          .totalNumMergeTasks(totalNumMergeTasks)
+          .logParseExceptions(logParseExceptions)
+          .maxParseExceptions(maxParseExceptions)
+          .maxSavedParseExceptions(maxSavedParseExceptions)
+          .maxColumnsToMerge(maxColumnsToMerge)
+          .awaitSegmentAvailabilityTimeoutMillis(awaitSegmentAvailabilityTimeoutMillis)
+          .numPersistThreads(numPersistThreads)
+          .build();
     }
   }
 }

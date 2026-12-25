@@ -1390,26 +1390,10 @@ public class NewestSegmentFirstPolicyTest
                            )))
                        )
                        .withTuningConfig(
-                           new UserCompactionTaskQueryTuningConfig(
-                               null,
-                               null,
-                               null,
-                               null,
-                               partitionsSpec,
-                               IndexSpec.getDefault(),
-                               null,
-                               null,
-                               null,
-                               null,
-                               null,
-                               null,
-                               null,
-                               null,
-                               null,
-                               null,
-                               null,
-                               null
-                           )
+                           UserCompactionTaskQueryTuningConfig.builder()
+                               .partitionsSpec(partitionsSpec)
+                               .indexSpec(IndexSpec.getDefault())
+                               .build()
                        )
                        .build(),
         timeline
@@ -1771,26 +1755,11 @@ public class NewestSegmentFirstPolicyTest
 
     CompactionSegmentIterator iterator = createIterator(
         configBuilder().withTuningConfig(
-            new UserCompactionTaskQueryTuningConfig(
-                null,
-                new OnheapIncrementalIndex.Spec(true),
-                null,
-                null,
-                partitionsSpec,
-                IndexSpec.getDefault(),
-                null,
-                null,
-                null,
-                null,
-                null,
-                null,
-                null,
-                null,
-                null,
-                null,
-                null,
-                null
-            )
+            UserCompactionTaskQueryTuningConfig.builder()
+                .appendableIndexSpec(new OnheapIncrementalIndex.Spec(true))
+                .partitionsSpec(partitionsSpec)
+                .indexSpec(IndexSpec.getDefault())
+                .build()
         ).build(),
         timeline
     );
@@ -1798,26 +1767,11 @@ public class NewestSegmentFirstPolicyTest
 
     iterator = createIterator(
         configBuilder().withTuningConfig(
-            new UserCompactionTaskQueryTuningConfig(
-                null,
-                new OnheapIncrementalIndex.Spec(false),
-                null,
-                null,
-                partitionsSpec,
-                IndexSpec.getDefault(),
-                null,
-                null,
-                null,
-                null,
-                null,
-                null,
-                null,
-                null,
-                null,
-                null,
-                null,
-                null
-            )
+            UserCompactionTaskQueryTuningConfig.builder()
+                .appendableIndexSpec(new OnheapIncrementalIndex.Spec(false))
+                .partitionsSpec(partitionsSpec)
+                .indexSpec(IndexSpec.getDefault())
+                .build()
         ).build(),
         timeline
     );

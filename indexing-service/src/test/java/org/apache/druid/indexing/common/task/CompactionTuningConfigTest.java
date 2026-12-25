@@ -81,16 +81,18 @@ public class CompactionTuningConfigTest
   ) throws IOException
   {
     for (final String type : List.of("index", "index_parallel")) {
-      final TuningConfig input = mapper.readValue(
-          "{\"type\":\"" + type + "\",\"maxRowsInMemory\":12345" + partitionSettings + "}",
-          TuningConfig.class
-      );
+      final String json = "{\"type\":\"" + type + "\",\"maxRowsInMemory\":12345" + partitionSettings + "}";
+      final TuningConfig input = mapper.readValue(json, TuningConfig.class);
       final CompactionTask.CompactionTuningConfig converted = CompactionTask.getTuningConfig(input);
       Assertions.assertEquals(expectedPartitionsSpec, converted.getPartitionsSpec(), type);
       Assertions.assertEquals(12345, converted.getMaxRowsInMemory());
       Assertions.assertEquals(input.getPartitionsSpec(), converted.getPartitionsSpec(), type);
-      Assertions.assertEquals(legacyInput, !logger.getLogEvents().isEmpty());
+      if (!legacyInput) {
+        Assertions.assertTrue(logger.getLogEvents().isEmpty());
+      }
       logger.clearLogEvents();
+      mapper.readValue(json, TuningConfig.class);
+      Assertions.assertTrue(logger.getLogEvents().isEmpty());
       Assertions.assertFalse(mapper.valueToTree(converted).has("maxRowsPerSegment"));
       Assertions.assertFalse(mapper.valueToTree(converted).has("maxTotalRows"));
       final IndexTask.IndexTuningConfig restored = (IndexTask.IndexTuningConfig) mapper.readValue(

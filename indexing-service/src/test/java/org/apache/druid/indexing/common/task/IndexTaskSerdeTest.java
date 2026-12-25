@@ -21,6 +21,7 @@ package org.apache.druid.indexing.common.task;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.jsontype.NamedType;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.google.common.collect.ImmutableList;
 import org.apache.druid.indexer.partitions.DynamicPartitionsSpec;
 import org.apache.druid.indexer.partitions.HashedPartitionsSpec;
@@ -87,39 +88,34 @@ public class IndexTaskSerdeTest
   }
 
   @Test
-  public void testSerdeTuningConfigWithDeprecatedHashedPartitionsSpec() throws IOException
+  public void testDeprecatedShardSettingsIgnoredForBestEffortRollup() throws IOException
   {
-    final IndexTuningConfig tuningConfig = new IndexTuningConfig(
-        null,
-        null,
-        100,
-        2000L,
-        null,
-        null,
-        10,
-        ImmutableList.of("dim1", "dim2"),
-        null,
-        IndexSpec.builder()
-                 .withBitmapSerdeFactory(RoaringBitmapSerdeFactory.getInstance())
-                 .withDimensionCompression(CompressionStrategy.LZ4)
-                 .withMetricCompression(CompressionStrategy.LZF)
-                 .withLongEncoding(LongEncodingStrategy.LONGS)
-                 .build(),
-        null,
-        null,
-        false,
-        null,
-        null,
-        100L,
-        OffHeapMemorySegmentWriteOutMediumFactory.instance(),
-        true,
-        10,
-        100,
-        1234,
-        null,
-        null
-    );
-    assertSerdeTuningConfig(tuningConfig);
+    final IndexTuningConfig tuningConfig = IndexTuningConfig.builder()
+        .maxRowsInMemory(100)
+        .maxBytesInMemory(2000L)
+        .indexSpec(
+            IndexSpec.builder()
+                     .withBitmapSerdeFactory(RoaringBitmapSerdeFactory.getInstance())
+                     .withDimensionCompression(CompressionStrategy.LZ4)
+                     .withMetricCompression(CompressionStrategy.LZF)
+                     .withLongEncoding(LongEncodingStrategy.LONGS)
+                     .build()
+        )
+        .forceGuaranteedRollup(false)
+        .pushTimeout(100L)
+        .segmentWriteOutMediumFactory(OffHeapMemorySegmentWriteOutMediumFactory.instance())
+        .logParseExceptions(true)
+        .maxParseExceptions(10)
+        .maxSavedParseExceptions(100)
+        .maxColumnsToMerge(1234)
+        .build();
+    final ObjectNode legacyJson = MAPPER.valueToTree(tuningConfig);
+    legacyJson.put("numShards", 10);
+    legacyJson.set("partitionDimensions", MAPPER.valueToTree(ImmutableList.of("dim1", "dim2")));
+    final IndexTuningConfig fromJson = MAPPER.treeToValue(legacyJson, IndexTuningConfig.class);
+    Assertions.assertNull(fromJson.getPartitionsSpec());
+    Assertions.assertEquals(tuningConfig, fromJson);
+    assertSerdeTuningConfig(fromJson);
   }
 
   @Test

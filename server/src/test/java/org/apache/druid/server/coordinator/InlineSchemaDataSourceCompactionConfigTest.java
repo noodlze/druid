@@ -20,6 +20,7 @@
 package org.apache.druid.server.coordinator;
 
 import com.fasterxml.jackson.databind.InjectableValues;
+import com.fasterxml.jackson.databind.JsonMappingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.google.common.collect.ImmutableList;
@@ -29,7 +30,6 @@ import org.apache.druid.data.input.impl.ClusteredValueGroupsBaseTableProjectionS
 import org.apache.druid.data.input.impl.DimensionsSpec;
 import org.apache.druid.data.input.impl.LongDimensionSchema;
 import org.apache.druid.data.input.impl.StringDimensionSchema;
-import org.apache.druid.error.DruidException;
 import org.apache.druid.indexer.CompactionEngine;
 import org.apache.druid.indexer.partitions.DynamicPartitionsSpec;
 import org.apache.druid.indexer.partitions.HashedPartitionsSpec;
@@ -53,10 +53,12 @@ import org.apache.druid.segment.transform.CompactionTransformSpec;
 import org.apache.druid.segment.virtual.ExpressionVirtualColumn;
 import org.apache.druid.segment.writeout.TmpFileSegmentWriteOutMediumFactory;
 import org.apache.druid.testing.InitializedNullHandlingTest;
+import org.apache.druid.testing.junit.LoggerCaptureExtension;
 import org.joda.time.Duration;
 import org.joda.time.Period;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.RegisterExtension;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -66,6 +68,9 @@ import java.util.List;
 
 public class InlineSchemaDataSourceCompactionConfigTest extends InitializedNullHandlingTest
 {
+  @RegisterExtension
+  public final LoggerCaptureExtension logger = new LoggerCaptureExtension(InlineSchemaDataSourceCompactionConfig.class);
+
   private static final ObjectMapper OBJECT_MAPPER;
 
   static {
@@ -73,6 +78,16 @@ public class InlineSchemaDataSourceCompactionConfigTest extends InitializedNullH
     OBJECT_MAPPER.setInjectableValues(
         new InjectableValues.Std().addValue(ExprMacroTable.class, TestExprMacroTable.INSTANCE)
     );
+  }
+
+  @Test
+  public void testRepeatedLegacyConfigReadsDoNotRepeatWarning() throws IOException
+  {
+    readLegacyConfig(100, null, null);
+    logger.clearLogEvents();
+    readLegacyConfig(100, null, null);
+    readLegacyConfig(200, null, null);
+    Assertions.assertTrue(logger.getLogEvents().isEmpty());
   }
 
   private static InlineSchemaDataSourceCompactionConfig readLegacyConfig(
@@ -165,24 +180,16 @@ public class InlineSchemaDataSourceCompactionConfigTest extends InitializedNullH
       "\"tuningConfig\":{\"maxTotalRows\":0}",
       "\"tuningConfig\":{\"maxTotalRows\":-2}"
   })
-  public void testInvalidLegacyLimitsRemainReadable(final String legacyLimit) throws IOException
+  public void testInvalidLegacyLimitsAreRejectedWhileReadingJson(final String legacyLimit)
   {
-    final InlineSchemaDataSourceCompactionConfig config = OBJECT_MAPPER.readValue(
-        "{\"dataSource\":\"dataSource\"," + legacyLimit + "}",
-        InlineSchemaDataSourceCompactionConfig.class
+    final JsonMappingException exception = Assertions.assertThrows(
+        JsonMappingException.class,
+        () -> OBJECT_MAPPER.readValue(
+            "{\"dataSource\":\"dataSource\"," + legacyLimit + "}",
+            InlineSchemaDataSourceCompactionConfig.class
+        )
     );
-    final InlineSchemaDataSourceCompactionConfig roundTrip = OBJECT_MAPPER.readValue(
-        OBJECT_MAPPER.writeValueAsBytes(config),
-        InlineSchemaDataSourceCompactionConfig.class
-    );
-    Assertions.assertEquals(config, roundTrip);
-    Assertions.assertEquals(config, config.toBuilder().build());
-    Assertions.assertThrows(DruidException.class, config::toCompactionState);
-    Assertions.assertThrows(DruidException.class, roundTrip::toCompactionState);
-    for (final CompactionEngine engine : CompactionEngine.values()) {
-      Assertions.assertFalse(config.toBuilder().withEngine(engine).build()
-                                   .validate(ClusterCompactionConfig.builder().build()).isValid());
-    }
+    Assertions.assertTrue(exception.getMessage().contains("must be greater than 0"));
   }
 
   @Test
@@ -345,34 +352,37 @@ public class InlineSchemaDataSourceCompactionConfigTest extends InitializedNullH
   @Test
   public void testSerdeUserCompactionTuningConfig() throws IOException
   {
-    final UserCompactionTaskQueryTuningConfig tuningConfig = new UserCompactionTaskQueryTuningConfig(
-        40000,
-        null,
-        2000L,
-        new SegmentsSplitHintSpec(new HumanReadableBytes(100000L), null),
-        new DynamicPartitionsSpec(1000, 20000L),
-        IndexSpec.builder()
-                 .withDimensionCompression(CompressionStrategy.LZ4)
-                 .withMetricCompression(CompressionStrategy.LZF)
-                 .withLongEncoding(LongEncodingStrategy.LONGS)
-                 .build(),
-        IndexSpec.builder()
-                 .withDimensionCompression(CompressionStrategy.LZ4)
-                 .withMetricCompression(CompressionStrategy.UNCOMPRESSED)
-                 .withLongEncoding(LongEncodingStrategy.AUTO)
-                 .build(),
-        2,
-        1000L,
-        TmpFileSegmentWriteOutMediumFactory.instance(),
-        100,
-        5,
-        1000L,
-        new Duration(3000L),
-        7,
-        1000,
-        100,
-        2
-    );
+    final UserCompactionTaskQueryTuningConfig tuningConfig = UserCompactionTaskQueryTuningConfig.builder()
+        .maxRowsInMemory(40000)
+        .maxBytesInMemory(2000L)
+        .splitHintSpec(new SegmentsSplitHintSpec(new HumanReadableBytes(100000L), null))
+        .partitionsSpec(new DynamicPartitionsSpec(1000, 20000L))
+        .indexSpec(
+            IndexSpec.builder()
+                     .withDimensionCompression(CompressionStrategy.LZ4)
+                     .withMetricCompression(CompressionStrategy.LZF)
+                     .withLongEncoding(LongEncodingStrategy.LONGS)
+                     .build()
+        )
+        .indexSpecForIntermediatePersists(
+            IndexSpec.builder()
+                     .withDimensionCompression(CompressionStrategy.LZ4)
+                     .withMetricCompression(CompressionStrategy.UNCOMPRESSED)
+                     .withLongEncoding(LongEncodingStrategy.AUTO)
+                     .build()
+        )
+        .maxPendingPersists(2)
+        .pushTimeout(1000L)
+        .segmentWriteOutMediumFactory(TmpFileSegmentWriteOutMediumFactory.instance())
+        .maxNumConcurrentSubTasks(100)
+        .maxRetry(5)
+        .taskStatusCheckPeriodMs(1000L)
+        .chatHandlerTimeout(new Duration(3000L))
+        .chatHandlerNumRetries(7)
+        .maxNumSegmentsToMerge(1000)
+        .totalNumMergeTasks(100)
+        .maxColumnsToMerge(2)
+        .build();
 
     final String json = OBJECT_MAPPER.writeValueAsString(tuningConfig);
     final UserCompactionTaskQueryTuningConfig fromJson =
@@ -383,34 +393,38 @@ public class InlineSchemaDataSourceCompactionConfigTest extends InitializedNullH
   @Test
   public void testSerdeUserCompactionTuningConfigWithAppendableIndexSpec() throws IOException
   {
-    final UserCompactionTaskQueryTuningConfig tuningConfig = new UserCompactionTaskQueryTuningConfig(
-        40000,
-        new OnheapIncrementalIndex.Spec(true),
-        2000L,
-        new SegmentsSplitHintSpec(new HumanReadableBytes(100000L), null),
-        new DynamicPartitionsSpec(1000, 20000L),
-        IndexSpec.builder()
-                 .withDimensionCompression(CompressionStrategy.LZ4)
-                 .withMetricCompression(CompressionStrategy.LZ4)
-                 .withLongEncoding(LongEncodingStrategy.LONGS)
-                 .build(),
-        IndexSpec.builder()
-                 .withDimensionCompression(CompressionStrategy.LZ4)
-                 .withMetricCompression(CompressionStrategy.UNCOMPRESSED)
-                 .withLongEncoding(LongEncodingStrategy.AUTO)
-                 .build(),
-        2,
-        1000L,
-        TmpFileSegmentWriteOutMediumFactory.instance(),
-        100,
-        5,
-        1000L,
-        new Duration(3000L),
-        7,
-        1000,
-        100,
-        2
-    );
+    final UserCompactionTaskQueryTuningConfig tuningConfig = UserCompactionTaskQueryTuningConfig.builder()
+        .maxRowsInMemory(40000)
+        .appendableIndexSpec(new OnheapIncrementalIndex.Spec(true))
+        .maxBytesInMemory(2000L)
+        .splitHintSpec(new SegmentsSplitHintSpec(new HumanReadableBytes(100000L), null))
+        .partitionsSpec(new DynamicPartitionsSpec(1000, 20000L))
+        .indexSpec(
+            IndexSpec.builder()
+                     .withDimensionCompression(CompressionStrategy.LZ4)
+                     .withMetricCompression(CompressionStrategy.LZ4)
+                     .withLongEncoding(LongEncodingStrategy.LONGS)
+                     .build()
+        )
+        .indexSpecForIntermediatePersists(
+            IndexSpec.builder()
+                     .withDimensionCompression(CompressionStrategy.LZ4)
+                     .withMetricCompression(CompressionStrategy.UNCOMPRESSED)
+                     .withLongEncoding(LongEncodingStrategy.AUTO)
+                     .build()
+        )
+        .maxPendingPersists(2)
+        .pushTimeout(1000L)
+        .segmentWriteOutMediumFactory(TmpFileSegmentWriteOutMediumFactory.instance())
+        .maxNumConcurrentSubTasks(100)
+        .maxRetry(5)
+        .taskStatusCheckPeriodMs(1000L)
+        .chatHandlerTimeout(new Duration(3000L))
+        .chatHandlerNumRetries(7)
+        .maxNumSegmentsToMerge(1000)
+        .totalNumMergeTasks(100)
+        .maxColumnsToMerge(2)
+        .build();
 
     final String json = OBJECT_MAPPER.writeValueAsString(tuningConfig);
     final UserCompactionTaskQueryTuningConfig fromJson =

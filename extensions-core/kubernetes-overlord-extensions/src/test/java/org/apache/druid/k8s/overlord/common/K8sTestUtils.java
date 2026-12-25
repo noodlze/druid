@@ -84,31 +84,14 @@ public class K8sTestUtils
                 true,
                 false
             ),
-            new IndexTask.IndexTuningConfig(
-                null,
-                null,
-                10,
-                null,
-                null,
-                9999,
-                null,
-                null,
-                new DynamicPartitionsSpec(10000, null),
-                INDEX_SPEC,
-                null,
-                3,
-                false,
-                null,
-                null,
-                null,
-                null,
-                null,
-                null,
-                null,
-                null,
-                1L,
-                null
-            )
+            IndexTask.IndexTuningConfig.builder()
+                .maxRowsInMemory(10)
+                .partitionsSpec(new DynamicPartitionsSpec(10000, null))
+                .indexSpec(INDEX_SPEC)
+                .maxPendingPersists(3)
+                .forceGuaranteedRollup(false)
+                .awaitSegmentAvailabilityTimeoutMillis(1L)
+                .build()
         ),
         null
     );

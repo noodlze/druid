@@ -393,34 +393,37 @@ public class ClientCompactionRunnerInfoTest
 
   private static UserCompactionTaskQueryTuningConfig createTuningConfig(PartitionsSpec partitionsSpec)
   {
-    return new UserCompactionTaskQueryTuningConfig(
-        40000,
-        null,
-        2000L,
-        new SegmentsSplitHintSpec(new HumanReadableBytes(100000L), null),
-        partitionsSpec,
-        IndexSpec.builder()
-                 .withDimensionCompression(CompressionStrategy.LZ4)
-                 .withMetricCompression(CompressionStrategy.LZF)
-                 .withLongEncoding(CompressionFactory.LongEncodingStrategy.LONGS)
-                 .build(),
-        IndexSpec.builder()
-                 .withDimensionCompression(CompressionStrategy.LZ4)
-                 .withMetricCompression(CompressionStrategy.UNCOMPRESSED)
-                 .withLongEncoding(CompressionFactory.LongEncodingStrategy.AUTO)
-                 .build(),
-        2,
-        1000L,
-        TmpFileSegmentWriteOutMediumFactory.instance(),
-        100,
-        5,
-        1000L,
-        new Duration(3000L),
-        7,
-        1000,
-        100,
-        2
-    );
+    return UserCompactionTaskQueryTuningConfig.builder()
+        .maxRowsInMemory(40000)
+        .maxBytesInMemory(2000L)
+        .splitHintSpec(new SegmentsSplitHintSpec(new HumanReadableBytes(100000L), null))
+        .partitionsSpec(partitionsSpec)
+        .indexSpec(
+            IndexSpec.builder()
+                     .withDimensionCompression(CompressionStrategy.LZ4)
+                     .withMetricCompression(CompressionStrategy.LZF)
+                     .withLongEncoding(CompressionFactory.LongEncodingStrategy.LONGS)
+                     .build()
+        )
+        .indexSpecForIntermediatePersists(
+            IndexSpec.builder()
+                     .withDimensionCompression(CompressionStrategy.LZ4)
+                     .withMetricCompression(CompressionStrategy.UNCOMPRESSED)
+                     .withLongEncoding(CompressionFactory.LongEncodingStrategy.AUTO)
+                     .build()
+        )
+        .maxPendingPersists(2)
+        .pushTimeout(1000L)
+        .segmentWriteOutMediumFactory(TmpFileSegmentWriteOutMediumFactory.instance())
+        .maxNumConcurrentSubTasks(100)
+        .maxRetry(5)
+        .taskStatusCheckPeriodMs(1000L)
+        .chatHandlerTimeout(new Duration(3000L))
+        .chatHandlerNumRetries(7)
+        .maxNumSegmentsToMerge(1000)
+        .totalNumMergeTasks(100)
+        .maxColumnsToMerge(2)
+        .build();
   }
 
   @Test

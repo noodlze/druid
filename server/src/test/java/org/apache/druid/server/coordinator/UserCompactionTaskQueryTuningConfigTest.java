@@ -29,15 +29,32 @@ import org.apache.druid.segment.data.CompressionFactory.LongEncodingStrategy;
 import org.apache.druid.segment.data.CompressionStrategy;
 import org.apache.druid.segment.incremental.OnheapIncrementalIndex;
 import org.apache.druid.segment.writeout.TmpFileSegmentWriteOutMediumFactory;
+import org.apache.druid.testing.junit.LoggerCaptureExtension;
 import org.joda.time.Duration;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.RegisterExtension;
 
 import java.io.IOException;
 
 public class UserCompactionTaskQueryTuningConfigTest
 {
   private static final ObjectMapper OBJECT_MAPPER = new DefaultObjectMapper();
+
+  @RegisterExtension
+  public final LoggerCaptureExtension logger = new LoggerCaptureExtension(UserCompactionTaskQueryTuningConfig.class);
+
+  @Test
+  public void testRepeatedLegacyConfigReadsDoNotRepeatWarning() throws IOException
+  {
+    final String json = "{\"maxTotalRows\":1000}";
+    OBJECT_MAPPER.readValue(json, UserCompactionTaskQueryTuningConfig.class);
+    logger.clearLogEvents();
+    OBJECT_MAPPER.readValue(json, UserCompactionTaskQueryTuningConfig.class);
+    OBJECT_MAPPER.readValue(json, UserCompactionTaskQueryTuningConfig.class);
+    Assertions.assertTrue(logger.getLogEvents().isEmpty());
+  }
+
 
   @Test
   public void testSerdeNulls() throws IOException

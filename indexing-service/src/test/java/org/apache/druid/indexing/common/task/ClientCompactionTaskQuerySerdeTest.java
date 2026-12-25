@@ -457,26 +457,26 @@ public class ClientCompactionTaskQuerySerdeTest
         new ClientCompactionIOConfig(
             new ClientCompactionIntervalSpec(Intervals.of("2019/2020"), "testSha256OfSortedSegmentIds"), true
         ),
-        new ClientCompactionTaskQueryTuningConfig(
-            new OnheapIncrementalIndex.Spec(true),
-            40000,
-            2000L,
-            SEGMENTS_SPLIT_HINT_SPEC,
-            DYNAMIC_PARTITIONS_SPEC,
-            INDEX_SPEC,
-            INDEX_SPEC_FOR_INTERMEDIATE_PERSISTS,
-            2,
-            1000L,
-            TmpFileSegmentWriteOutMediumFactory.instance(),
-            100,
-            5,
-            1000L,
-            new Duration(3000L),
-            7,
-            1000,
-            100,
-            2
-        ),
+        ClientCompactionTaskQueryTuningConfig.builder()
+            .appendableIndexSpec(new OnheapIncrementalIndex.Spec(true))
+            .maxRowsInMemory(40000)
+            .maxBytesInMemory(2000L)
+            .splitHintSpec(SEGMENTS_SPLIT_HINT_SPEC)
+            .partitionsSpec(DYNAMIC_PARTITIONS_SPEC)
+            .indexSpec(INDEX_SPEC)
+            .indexSpecForIntermediatePersists(INDEX_SPEC_FOR_INTERMEDIATE_PERSISTS)
+            .maxPendingPersists(2)
+            .pushTimeout(1000L)
+            .segmentWriteOutMediumFactory(TmpFileSegmentWriteOutMediumFactory.instance())
+            .maxNumConcurrentSubTasks(100)
+            .maxRetry(5)
+            .taskStatusCheckPeriodMs(1000L)
+            .chatHandlerTimeout(new Duration(3000L))
+            .chatHandlerNumRetries(7)
+            .maxNumSegmentsToMerge(1000)
+            .totalNumMergeTasks(100)
+            .maxColumnsToMerge(2)
+            .build(),
         CLIENT_COMPACTION_TASK_GRANULARITY_SPEC,
         new ClientCompactionTaskDimensionsSpec(DimensionsSpec.getDefaultSchemas(ImmutableList.of("ts", "dim"))),
         METRICS_SPEC,

@@ -22,7 +22,10 @@ package org.apache.druid.client.indexing;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.apache.druid.jackson.DefaultObjectMapper;
 import org.apache.druid.server.coordinator.UserCompactionTaskQueryTuningConfig;
+import org.apache.druid.testing.junit.LoggerCaptureExtension;
 import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.RegisterExtension;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
@@ -30,6 +33,21 @@ import java.io.IOException;
 
 public class CompactionTuningConfigBuilderTest
 {
+  @RegisterExtension
+  public final LoggerCaptureExtension logger = new LoggerCaptureExtension(ClientCompactionTaskQueryTuningConfig.class);
+
+  @Test
+  public void testRepeatedLegacyConfigReadsDoNotRepeatWarning() throws IOException
+  {
+    final ObjectMapper mapper = new DefaultObjectMapper();
+    final String json = "{\"maxRowsPerSegment\":100,\"maxTotalRows\":1000}";
+    mapper.readValue(json, ClientCompactionTaskQueryTuningConfig.class);
+    logger.clearLogEvents();
+    mapper.readValue(json, ClientCompactionTaskQueryTuningConfig.class);
+    mapper.readValue(json, ClientCompactionTaskQueryTuningConfig.class);
+    Assertions.assertTrue(logger.getLogEvents().isEmpty());
+  }
+
   @ParameterizedTest
   @ValueSource(booleans = {false, true})
   public void testCopyPreservesSettingsAndConcreteType(final boolean userConfig) throws IOException

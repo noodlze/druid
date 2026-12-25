@@ -113,7 +113,7 @@ Automatic compaction continues to accept the legacy top-level `maxRowsPerSegment
 
 Move `maxTotalRows` only if it was explicitly configured. If it was omitted, continue to omit it to preserve the compaction engine's default. MSQ compaction does not support setting `maxTotalRows`. When reading a saved legacy configuration, an explicitly supplied `tuningConfig.partitionsSpec` takes precedence over the legacy properties.
 
-Druid converts valid legacy limits while reading JSON and uses `partitionsSpec` internally. Valid configurations serialize using the modern form; historical records are not rewritten in bulk. Invalid stored legacy limits remain readable so operators can repair or delete the configuration, but fail validation and cannot be used for compaction. Update scripts, templates, and other tools to use `tuningConfig.partitionsSpec`.
+Druid converts valid legacy limits while reading JSON and uses `partitionsSpec` internally. Valid configurations serialize using the modern form; historical records are not rewritten in bulk. Legacy limits that need conversion reject `0` and negative values other than `-1` while reading JSON. Repair or remove configurations with these values before upgrading; see the [upgrade notes](../release-info/upgrade-notes.md#legacy-batch-ingestion-and-compaction-row-limits). Update scripts, templates, and other tools to use `tuningConfig.partitionsSpec`.
 
 Native batch ingestion and manual compaction also accept legacy row-limit JSON and convert it to `partitionsSpec` while reading task specifications.
 

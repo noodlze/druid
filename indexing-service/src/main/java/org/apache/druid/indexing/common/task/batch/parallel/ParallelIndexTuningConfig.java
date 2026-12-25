@@ -19,8 +19,10 @@
 
 package org.apache.druid.indexing.common.task.batch.parallel;
 
-import com.fasterxml.jackson.annotation.JsonCreator;
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonProperty;
+import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
+import com.fasterxml.jackson.databind.annotation.JsonPOJOBuilder;
 import com.google.common.base.Preconditions;
 import org.apache.druid.data.input.SplitHintSpec;
 import org.apache.druid.indexer.partitions.DimensionRangePartitionsSpec;
@@ -34,9 +36,11 @@ import org.joda.time.Duration;
 import org.joda.time.Period;
 
 import javax.annotation.Nullable;
+
 import java.util.List;
 import java.util.Objects;
 
+@JsonDeserialize(builder = ParallelIndexTuningConfig.Builder.class)
 public class ParallelIndexTuningConfig extends IndexTuningConfig
 {
   private static final int DEFAULT_MAX_NUM_CONCURRENT_SUB_TASKS = 1;
@@ -76,138 +80,129 @@ public class ParallelIndexTuningConfig extends IndexTuningConfig
 
   public static ParallelIndexTuningConfig defaultConfig()
   {
-    return new ParallelIndexTuningConfig(
-        null,
-        null,
-        null,
-        null,
-        null,
-        null,
-        null,
-        null,
-        null,
-        null,
-        null,
-        null,
-        null,
-        null,
-        null,
-        null,
-        null,
-        null,
-        null,
-        null,
-        null,
-        null,
-        null,
-        null,
-        null,
-        null,
-        null,
-        null,
-        null,
-        null,
-        null,
-        null
-    );
+    return builder().build();
   }
 
-  @JsonCreator
   public ParallelIndexTuningConfig(
-      @JsonProperty("targetPartitionSize") @Deprecated @Nullable Integer targetPartitionSize,
-      @JsonProperty("maxRowsPerSegment") @Deprecated @Nullable Integer maxRowsPerSegment,
-      @JsonProperty("appendableIndexSpec") @Nullable AppendableIndexSpec appendableIndexSpec,
-      @JsonProperty("maxRowsInMemory") @Nullable Integer maxRowsInMemory,
-      @JsonProperty("maxBytesInMemory") @Nullable Long maxBytesInMemory,
-      @JsonProperty("skipBytesInMemoryOverheadCheck") @Nullable Boolean skipBytesInMemoryOverheadCheck,
-      @JsonProperty("maxTotalRows") @Deprecated @Nullable Long maxTotalRows,
-      @JsonProperty("numShards") @Deprecated @Nullable Integer numShards,
-      @JsonProperty("splitHintSpec") @Nullable SplitHintSpec splitHintSpec,
-      @JsonProperty("partitionsSpec") @Nullable PartitionsSpec partitionsSpec,
-      @JsonProperty("indexSpec") @Nullable IndexSpec indexSpec,
-      @JsonProperty("indexSpecForIntermediatePersists") @Nullable IndexSpec indexSpecForIntermediatePersists,
-      @JsonProperty("maxPendingPersists") @Nullable Integer maxPendingPersists,
-      @JsonProperty("forceGuaranteedRollup") @Nullable Boolean forceGuaranteedRollup,
-      @JsonProperty("reportParseExceptions") @Nullable Boolean reportParseExceptions,
-      @JsonProperty("pushTimeout") @Nullable Long pushTimeout,
-      @JsonProperty("segmentWriteOutMediumFactory") @Nullable SegmentWriteOutMediumFactory segmentWriteOutMediumFactory,
-      @JsonProperty("maxNumSubTasks") @Deprecated @Nullable Integer maxNumSubTasks,
-      @JsonProperty("maxNumConcurrentSubTasks") @Nullable Integer maxNumConcurrentSubTasks,
-      @JsonProperty("maxRetry") @Nullable Integer maxRetry,
-      @JsonProperty("taskStatusCheckPeriodMs") @Nullable Long taskStatusCheckPeriodMs,
-      @JsonProperty("chatHandlerTimeout") @Nullable Duration chatHandlerTimeout,
-      @JsonProperty("chatHandlerNumRetries") @Nullable Integer chatHandlerNumRetries,
-      @JsonProperty("maxNumSegmentsToMerge") @Nullable Integer maxNumSegmentsToMerge,
-      @JsonProperty("totalNumMergeTasks") @Nullable Integer totalNumMergeTasks,
-      @JsonProperty("logParseExceptions") @Nullable Boolean logParseExceptions,
-      @JsonProperty("maxParseExceptions") @Nullable Integer maxParseExceptions,
-      @JsonProperty("maxSavedParseExceptions") @Nullable Integer maxSavedParseExceptions,
-      @JsonProperty("maxColumnsToMerge") @Nullable Integer maxColumnsToMerge,
-      @JsonProperty("awaitSegmentAvailabilityTimeoutMillis") @Nullable Long awaitSegmentAvailabilityTimeoutMillis,
-      @JsonProperty("maxAllowedLockCount") @Nullable Integer maxAllowedLockCount,
-      @JsonProperty("numPersistThreads") @Nullable Integer numPersistThreads
+      @Deprecated @Nullable final Integer targetPartitionSize,
+      @Deprecated @Nullable final Integer maxRowsPerSegment,
+      @Nullable final AppendableIndexSpec appendableIndexSpec,
+      @Nullable final Integer maxRowsInMemory,
+      @Nullable final Long maxBytesInMemory,
+      @Nullable final Boolean skipBytesInMemoryOverheadCheck,
+      @Deprecated @Nullable final Long maxTotalRows,
+      @Deprecated @Nullable final Integer numShards,
+      @Nullable final SplitHintSpec splitHintSpec,
+      @Nullable final PartitionsSpec partitionsSpec,
+      @Nullable final IndexSpec indexSpec,
+      @Nullable final IndexSpec indexSpecForIntermediatePersists,
+      @Nullable final Integer maxPendingPersists,
+      @Nullable final Boolean forceGuaranteedRollup,
+      @Nullable final Boolean reportParseExceptions,
+      @Nullable final Long pushTimeout,
+      @Nullable final SegmentWriteOutMediumFactory segmentWriteOutMediumFactory,
+      @Deprecated @Nullable final Integer maxNumSubTasks,
+      @Nullable final Integer maxNumConcurrentSubTasks,
+      @Nullable final Integer maxRetry,
+      @Nullable final Long taskStatusCheckPeriodMs,
+      @Nullable final Duration chatHandlerTimeout,
+      @Nullable final Integer chatHandlerNumRetries,
+      @Nullable final Integer maxNumSegmentsToMerge,
+      @Nullable final Integer totalNumMergeTasks,
+      @Nullable final Boolean logParseExceptions,
+      @Nullable final Integer maxParseExceptions,
+      @Nullable final Integer maxSavedParseExceptions,
+      @Nullable final Integer maxColumnsToMerge,
+      @Nullable final Long awaitSegmentAvailabilityTimeoutMillis,
+      @Nullable final Integer maxAllowedLockCount,
+      @Nullable final Integer numPersistThreads
   )
   {
-    super(
-        targetPartitionSize,
-        maxRowsPerSegment,
-        appendableIndexSpec,
-        maxRowsInMemory,
-        maxBytesInMemory,
-        skipBytesInMemoryOverheadCheck,
-        maxTotalRows,
-        null,
-        numShards,
-        null,
-        partitionsSpec,
-        indexSpec,
-        indexSpecForIntermediatePersists,
-        maxPendingPersists,
-        forceGuaranteedRollup,
-        reportParseExceptions,
-        null,
-        pushTimeout,
-        segmentWriteOutMediumFactory,
-        logParseExceptions,
-        maxParseExceptions,
-        maxSavedParseExceptions,
-        maxColumnsToMerge,
-        awaitSegmentAvailabilityTimeoutMillis,
-        numPersistThreads
+    this(
+        new Builder<>()
+            .appendableIndexSpec(appendableIndexSpec)
+            .maxRowsInMemory(maxRowsInMemory)
+            .maxBytesInMemory(maxBytesInMemory)
+            .skipBytesInMemoryOverheadCheck(skipBytesInMemoryOverheadCheck)
+            .splitHintSpec(splitHintSpec)
+            .partitionsSpec(
+                getPartitionsSpec(
+                    Boolean.TRUE.equals(forceGuaranteedRollup),
+                    partitionsSpec,
+                    maxRowsPerSegment == null ? targetPartitionSize : maxRowsPerSegment,
+                    maxTotalRows,
+                    numShards,
+                    null
+                )
+            )
+            .indexSpec(indexSpec)
+            .indexSpecForIntermediatePersists(indexSpecForIntermediatePersists)
+            .maxPendingPersists(maxPendingPersists)
+            .forceGuaranteedRollup(forceGuaranteedRollup)
+            .reportParseExceptions(reportParseExceptions)
+            .pushTimeout(pushTimeout)
+            .segmentWriteOutMediumFactory(segmentWriteOutMediumFactory)
+            .maxNumConcurrentSubTasks(maxNumConcurrentSubTasks == null ? maxNumSubTasks : maxNumConcurrentSubTasks)
+            .maxRetry(maxRetry)
+            .taskStatusCheckPeriodMs(taskStatusCheckPeriodMs)
+            .chatHandlerTimeout(chatHandlerTimeout)
+            .chatHandlerNumRetries(chatHandlerNumRetries)
+            .maxNumSegmentsToMerge(maxNumSegmentsToMerge)
+            .totalNumMergeTasks(totalNumMergeTasks)
+            .logParseExceptions(logParseExceptions)
+            .maxParseExceptions(maxParseExceptions)
+            .maxSavedParseExceptions(maxSavedParseExceptions)
+            .maxColumnsToMerge(maxColumnsToMerge)
+            .awaitSegmentAvailabilityTimeoutMillis(awaitSegmentAvailabilityTimeoutMillis)
+            .maxAllowedLockCount(maxAllowedLockCount)
+            .numPersistThreads(numPersistThreads)
     );
 
+    Preconditions.checkArgument(
+        targetPartitionSize == null || maxRowsPerSegment == null,
+        "Can't use targetPartitionSize and maxRowsPerSegment together"
+    );
     if (maxNumSubTasks != null && maxNumConcurrentSubTasks != null) {
       throw new IAE("Can't use both maxNumSubTasks and maxNumConcurrentSubTasks. Use maxNumConcurrentSubTasks instead");
     }
+  }
 
-    this.splitHintSpec = splitHintSpec;
+  protected ParallelIndexTuningConfig(final Builder<?> builder)
+  {
+    super(builder);
 
-    if (maxNumConcurrentSubTasks == null) {
-      this.maxNumConcurrentSubTasks = maxNumSubTasks == null ? DEFAULT_MAX_NUM_CONCURRENT_SUB_TASKS : maxNumSubTasks;
-    } else {
-      this.maxNumConcurrentSubTasks = maxNumConcurrentSubTasks;
+    if (builder.maxNumSubTasks != null && builder.maxNumConcurrentSubTasks != null) {
+      throw new IAE("Can't use both maxNumSubTasks and maxNumConcurrentSubTasks. Use maxNumConcurrentSubTasks instead");
     }
-    this.maxRetry = maxRetry == null ? DEFAULT_MAX_RETRY : maxRetry;
-    this.taskStatusCheckPeriodMs = taskStatusCheckPeriodMs == null ?
+
+    this.splitHintSpec = builder.splitHintSpec;
+
+    if (builder.maxNumConcurrentSubTasks == null) {
+      this.maxNumConcurrentSubTasks = builder.maxNumSubTasks == null ? DEFAULT_MAX_NUM_CONCURRENT_SUB_TASKS : builder.maxNumSubTasks;
+    } else {
+      this.maxNumConcurrentSubTasks = builder.maxNumConcurrentSubTasks;
+    }
+    this.maxRetry = builder.maxRetry == null ? DEFAULT_MAX_RETRY : builder.maxRetry;
+    this.taskStatusCheckPeriodMs = builder.taskStatusCheckPeriodMs == null ?
                                    DEFAULT_TASK_STATUS_CHECK_PERIOD_MS :
-                                   taskStatusCheckPeriodMs;
+                                   builder.taskStatusCheckPeriodMs;
 
-    this.chatHandlerTimeout = chatHandlerTimeout == null ? DEFAULT_CHAT_HANDLER_TIMEOUT : chatHandlerTimeout;
-    this.chatHandlerNumRetries = chatHandlerNumRetries == null
+    this.chatHandlerTimeout = builder.chatHandlerTimeout == null ? DEFAULT_CHAT_HANDLER_TIMEOUT : builder.chatHandlerTimeout;
+    this.chatHandlerNumRetries = builder.chatHandlerNumRetries == null
                                  ? DEFAULT_CHAT_HANDLER_NUM_RETRIES
-                                 : chatHandlerNumRetries;
+                                 : builder.chatHandlerNumRetries;
 
-    this.maxNumSegmentsToMerge = maxNumSegmentsToMerge == null
+    this.maxNumSegmentsToMerge = builder.maxNumSegmentsToMerge == null
                                  ? DEFAULT_MAX_NUM_SEGMENTS_TO_MERGE
-                                 : maxNumSegmentsToMerge;
+                                 : builder.maxNumSegmentsToMerge;
 
-    this.totalNumMergeTasks = totalNumMergeTasks == null
+    this.totalNumMergeTasks = builder.totalNumMergeTasks == null
                             ? DEFAULT_TOTAL_NUM_MERGE_TASKS
-                            : totalNumMergeTasks;
+                            : builder.totalNumMergeTasks;
 
-    this.maxAllowedLockCount = maxAllowedLockCount == null
+    this.maxAllowedLockCount = builder.maxAllowedLockCount == null
                                ? DEFAULT_MAX_ALLOWED_LOCK_COUNT
-                               : maxAllowedLockCount;
+                               : builder.maxAllowedLockCount;
 
     Preconditions.checkArgument(this.maxNumConcurrentSubTasks > 0, "maxNumConcurrentSubTasks must be positive");
     Preconditions.checkArgument(this.maxNumSegmentsToMerge > 0, "maxNumSegmentsToMerge must be positive");
@@ -330,5 +325,122 @@ public class ParallelIndexTuningConfig extends IndexTuningConfig
            ", totalNumMergeTasks=" + totalNumMergeTasks +
            ", maxAllowedLockCount=" + maxAllowedLockCount +
            "} " + super.toString();
+  }
+
+  public static Builder<?> builder()
+  {
+    return new Builder<>();
+  }
+
+  @Override
+  public Builder<?> toBuilder()
+  {
+    return new Builder<>(this);
+  }
+
+  @JsonPOJOBuilder(withPrefix = "")
+  @JsonIgnoreProperties({"rowFlushBoundary", "partitionDimensions", "publishTimeout"})
+  public static class Builder<B extends Builder<B>> extends IndexTuningConfig.Builder<B>
+  {
+    @JsonProperty("splitHintSpec")
+    protected SplitHintSpec splitHintSpec;
+    @JsonProperty("maxNumConcurrentSubTasks")
+    protected Integer maxNumConcurrentSubTasks;
+    @JsonProperty("maxRetry")
+    protected Integer maxRetry;
+    @JsonProperty("taskStatusCheckPeriodMs")
+    protected Long taskStatusCheckPeriodMs;
+    @JsonProperty("chatHandlerTimeout")
+    protected Duration chatHandlerTimeout;
+    @JsonProperty("chatHandlerNumRetries")
+    protected Integer chatHandlerNumRetries;
+    @JsonProperty("maxNumSegmentsToMerge")
+    protected Integer maxNumSegmentsToMerge;
+    @JsonProperty("totalNumMergeTasks")
+    protected Integer totalNumMergeTasks;
+    @JsonProperty("maxAllowedLockCount")
+    protected Integer maxAllowedLockCount;
+    @JsonProperty("maxNumSubTasks")
+    private Integer maxNumSubTasks;
+
+    public Builder()
+    {
+    }
+
+    protected Builder(final IndexTuningConfig config)
+    {
+      super(config);
+      if (config instanceof ParallelIndexTuningConfig parallelConfig) {
+        splitHintSpec = parallelConfig.splitHintSpec;
+        maxNumConcurrentSubTasks = parallelConfig.maxNumConcurrentSubTasks;
+        maxRetry = parallelConfig.maxRetry;
+        taskStatusCheckPeriodMs = parallelConfig.taskStatusCheckPeriodMs;
+        chatHandlerTimeout = parallelConfig.chatHandlerTimeout;
+        chatHandlerNumRetries = parallelConfig.chatHandlerNumRetries;
+        maxNumSegmentsToMerge = parallelConfig.maxNumSegmentsToMerge;
+        totalNumMergeTasks = parallelConfig.totalNumMergeTasks;
+        maxAllowedLockCount = parallelConfig.maxAllowedLockCount;
+      }
+    }
+
+    public B splitHintSpec(@Nullable final SplitHintSpec value)
+    {
+      splitHintSpec = value;
+      return self();
+    }
+
+    public B maxNumConcurrentSubTasks(@Nullable final Integer value)
+    {
+      maxNumConcurrentSubTasks = value;
+      return self();
+    }
+
+    public B maxRetry(@Nullable final Integer value)
+    {
+      maxRetry = value;
+      return self();
+    }
+
+    public B taskStatusCheckPeriodMs(@Nullable final Long value)
+    {
+      taskStatusCheckPeriodMs = value;
+      return self();
+    }
+
+    public B chatHandlerTimeout(@Nullable final Duration value)
+    {
+      chatHandlerTimeout = value;
+      return self();
+    }
+
+    public B chatHandlerNumRetries(@Nullable final Integer value)
+    {
+      chatHandlerNumRetries = value;
+      return self();
+    }
+
+    public B maxNumSegmentsToMerge(@Nullable final Integer value)
+    {
+      maxNumSegmentsToMerge = value;
+      return self();
+    }
+
+    public B totalNumMergeTasks(@Nullable final Integer value)
+    {
+      totalNumMergeTasks = value;
+      return self();
+    }
+
+    public B maxAllowedLockCount(@Nullable final Integer value)
+    {
+      maxAllowedLockCount = value;
+      return self();
+    }
+
+    @Override
+    public ParallelIndexTuningConfig build()
+    {
+      return new ParallelIndexTuningConfig(this);
+    }
   }
 }

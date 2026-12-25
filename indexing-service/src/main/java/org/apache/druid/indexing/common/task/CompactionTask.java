@@ -22,9 +22,12 @@ package org.apache.druid.indexing.common.task;
 import com.fasterxml.jackson.annotation.JacksonInject;
 import com.fasterxml.jackson.annotation.JsonCreator;
 import com.fasterxml.jackson.annotation.JsonIgnore;
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonInclude.Include;
 import com.fasterxml.jackson.annotation.JsonProperty;
+import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
+import com.fasterxml.jackson.databind.annotation.JsonPOJOBuilder;
 import com.google.common.annotations.VisibleForTesting;
 import com.google.common.base.Preconditions;
 import com.google.common.collect.BiMap;
@@ -123,6 +126,7 @@ import org.joda.time.Interval;
 
 import javax.annotation.Nonnull;
 import javax.annotation.Nullable;
+
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -299,80 +303,10 @@ public class CompactionTask extends AbstractBatchIndexTask implements PendingSeg
   @VisibleForTesting
   static CompactionTuningConfig getTuningConfig(TuningConfig tuningConfig)
   {
-    // Batch tuning configs already convert legacy row limits into partitionsSpec during construction.
-    // Copy the nullable specification so omitted settings keep their existing defaults.
-    if (tuningConfig instanceof CompactionTuningConfig) {
-      return (CompactionTuningConfig) tuningConfig;
-    } else if (tuningConfig instanceof ParallelIndexTuningConfig) {
-      final ParallelIndexTuningConfig parallelIndexTuningConfig = (ParallelIndexTuningConfig) tuningConfig;
-      return new CompactionTuningConfig(
-          null,
-          null,
-          parallelIndexTuningConfig.getAppendableIndexSpec(),
-          parallelIndexTuningConfig.getMaxRowsInMemory(),
-          parallelIndexTuningConfig.getMaxBytesInMemory(),
-          parallelIndexTuningConfig.isSkipBytesInMemoryOverheadCheck(),
-          null,
-          parallelIndexTuningConfig.getNumShards(),
-          parallelIndexTuningConfig.getSplitHintSpec(),
-          parallelIndexTuningConfig.getPartitionsSpec(),
-          parallelIndexTuningConfig.getIndexSpec(),
-          parallelIndexTuningConfig.getIndexSpecForIntermediatePersists(),
-          parallelIndexTuningConfig.getMaxPendingPersists(),
-          parallelIndexTuningConfig.isForceGuaranteedRollup(),
-          parallelIndexTuningConfig.isReportParseExceptions(),
-          parallelIndexTuningConfig.getPushTimeout(),
-          parallelIndexTuningConfig.getSegmentWriteOutMediumFactory(),
-          null,
-          parallelIndexTuningConfig.getMaxNumConcurrentSubTasks(),
-          parallelIndexTuningConfig.getMaxRetry(),
-          parallelIndexTuningConfig.getTaskStatusCheckPeriodMs(),
-          parallelIndexTuningConfig.getChatHandlerTimeout(),
-          parallelIndexTuningConfig.getChatHandlerNumRetries(),
-          parallelIndexTuningConfig.getMaxNumSegmentsToMerge(),
-          parallelIndexTuningConfig.getTotalNumMergeTasks(),
-          parallelIndexTuningConfig.isLogParseExceptions(),
-          parallelIndexTuningConfig.getMaxParseExceptions(),
-          parallelIndexTuningConfig.getMaxSavedParseExceptions(),
-          parallelIndexTuningConfig.getMaxColumnsToMerge(),
-          parallelIndexTuningConfig.getAwaitSegmentAvailabilityTimeoutMillis(),
-          parallelIndexTuningConfig.getNumPersistThreads()
-      );
-    } else if (tuningConfig instanceof IndexTuningConfig) {
-      final IndexTuningConfig indexTuningConfig = (IndexTuningConfig) tuningConfig;
-      return new CompactionTuningConfig(
-          null,
-          null,
-          indexTuningConfig.getAppendableIndexSpec(),
-          indexTuningConfig.getMaxRowsInMemory(),
-          indexTuningConfig.getMaxBytesInMemory(),
-          indexTuningConfig.isSkipBytesInMemoryOverheadCheck(),
-          null,
-          indexTuningConfig.getNumShards(),
-          null,
-          indexTuningConfig.getPartitionsSpec(),
-          indexTuningConfig.getIndexSpec(),
-          indexTuningConfig.getIndexSpecForIntermediatePersists(),
-          indexTuningConfig.getMaxPendingPersists(),
-          indexTuningConfig.isForceGuaranteedRollup(),
-          indexTuningConfig.isReportParseExceptions(),
-          indexTuningConfig.getPushTimeout(),
-          indexTuningConfig.getSegmentWriteOutMediumFactory(),
-          null,
-          null,
-          null,
-          null,
-          null,
-          null,
-          null,
-          null,
-          indexTuningConfig.isLogParseExceptions(),
-          indexTuningConfig.getMaxParseExceptions(),
-          indexTuningConfig.getMaxSavedParseExceptions(),
-          indexTuningConfig.getMaxColumnsToMerge(),
-          indexTuningConfig.getAwaitSegmentAvailabilityTimeoutMillis(),
-          indexTuningConfig.getNumPersistThreads()
-      );
+    if (tuningConfig instanceof CompactionTuningConfig compactionTuningConfig) {
+      return compactionTuningConfig;
+    } else if (tuningConfig instanceof IndexTuningConfig indexTuningConfig) {
+      return new CompactionTuningConfig.Builder(indexTuningConfig).build();
     } else {
       throw new ISE(
           "Unknown tuningConfig type: [%s], Must be in [%s, %s, %s]",
@@ -1876,120 +1810,104 @@ public class CompactionTask extends AbstractBatchIndexTask implements PendingSeg
    * `awaitSegmentAvailabilityTimeoutMillis` that is != 0 since it is not
    * supported for Compcation Tasks.
    */
+  @JsonDeserialize(builder = CompactionTuningConfig.Builder.class)
   public static class CompactionTuningConfig extends ParallelIndexTuningConfig
   {
     public static final String TYPE = "compaction";
 
     public static CompactionTuningConfig defaultConfig()
     {
-      return new CompactionTuningConfig(
-          null,
-          null,
-          null,
-          null,
-          null,
-          null,
-          null,
-          null,
-          null,
-          null,
-          null,
-          null,
-          null,
-          null,
-          null,
-          null,
-          null,
-          null,
-          null,
-          null,
-          null,
-          null,
-          null,
-          null,
-          null,
-          null,
-          null,
-          null,
-          null,
-          0L,
-          null
-      );
+      return builder().awaitSegmentAvailabilityTimeoutMillis(0L).build();
     }
 
-    @JsonCreator
     public CompactionTuningConfig(
-        @JsonProperty("targetPartitionSize") @Deprecated @Nullable Integer targetPartitionSize,
-        @JsonProperty("maxRowsPerSegment") @Deprecated @Nullable Integer maxRowsPerSegment,
-        @JsonProperty("appendableIndexSpec") @Nullable AppendableIndexSpec appendableIndexSpec,
-        @JsonProperty("maxRowsInMemory") @Nullable Integer maxRowsInMemory,
-        @JsonProperty("maxBytesInMemory") @Nullable Long maxBytesInMemory,
-        @JsonProperty("skipBytesInMemoryOverheadCheck") @Nullable Boolean skipBytesInMemoryOverheadCheck,
-        @JsonProperty("maxTotalRows") @Deprecated @Nullable Long maxTotalRows,
-        @JsonProperty("numShards") @Deprecated @Nullable Integer numShards,
-        @JsonProperty("splitHintSpec") @Nullable SplitHintSpec splitHintSpec,
-        @JsonProperty("partitionsSpec") @Nullable PartitionsSpec partitionsSpec,
-        @JsonProperty("indexSpec") @Nullable IndexSpec indexSpec,
-        @JsonProperty("indexSpecForIntermediatePersists") @Nullable IndexSpec indexSpecForIntermediatePersists,
-        @JsonProperty("maxPendingPersists") @Nullable Integer maxPendingPersists,
-        @JsonProperty("forceGuaranteedRollup") @Nullable Boolean forceGuaranteedRollup,
-        @JsonProperty("reportParseExceptions") @Nullable Boolean reportParseExceptions,
-        @JsonProperty("pushTimeout") @Nullable Long pushTimeout,
-        @JsonProperty("segmentWriteOutMediumFactory") @Nullable
-        SegmentWriteOutMediumFactory segmentWriteOutMediumFactory,
-        @JsonProperty("maxNumSubTasks") @Deprecated @Nullable Integer maxNumSubTasks,
-        @JsonProperty("maxNumConcurrentSubTasks") @Nullable Integer maxNumConcurrentSubTasks,
-        @JsonProperty("maxRetry") @Nullable Integer maxRetry,
-        @JsonProperty("taskStatusCheckPeriodMs") @Nullable Long taskStatusCheckPeriodMs,
-        @JsonProperty("chatHandlerTimeout") @Nullable Duration chatHandlerTimeout,
-        @JsonProperty("chatHandlerNumRetries") @Nullable Integer chatHandlerNumRetries,
-        @JsonProperty("maxNumSegmentsToMerge") @Nullable Integer maxNumSegmentsToMerge,
-        @JsonProperty("totalNumMergeTasks") @Nullable Integer totalNumMergeTasks,
-        @JsonProperty("logParseExceptions") @Nullable Boolean logParseExceptions,
-        @JsonProperty("maxParseExceptions") @Nullable Integer maxParseExceptions,
-        @JsonProperty("maxSavedParseExceptions") @Nullable Integer maxSavedParseExceptions,
-        @JsonProperty("maxColumnsToMerge") @Nullable Integer maxColumnsToMerge,
-        @JsonProperty("awaitSegmentAvailabilityTimeoutMillis") @Nullable Long awaitSegmentAvailabilityTimeoutMillis,
-        @JsonProperty("numPersistThreads") @Nullable Integer numPersistThreads
+        @Deprecated @Nullable final Integer targetPartitionSize,
+        @Deprecated @Nullable final Integer maxRowsPerSegment,
+        @Nullable final AppendableIndexSpec appendableIndexSpec,
+        @Nullable final Integer maxRowsInMemory,
+        @Nullable final Long maxBytesInMemory,
+        @Nullable final Boolean skipBytesInMemoryOverheadCheck,
+        @Deprecated @Nullable final Long maxTotalRows,
+        @Deprecated @Nullable final Integer numShards,
+        @Nullable final SplitHintSpec splitHintSpec,
+        @Nullable final PartitionsSpec partitionsSpec,
+        @Nullable final IndexSpec indexSpec,
+        @Nullable final IndexSpec indexSpecForIntermediatePersists,
+        @Nullable final Integer maxPendingPersists,
+        @Nullable final Boolean forceGuaranteedRollup,
+        @Nullable final Boolean reportParseExceptions,
+        @Nullable final Long pushTimeout,
+        @Nullable final SegmentWriteOutMediumFactory segmentWriteOutMediumFactory,
+        @Deprecated @Nullable final Integer maxNumSubTasks,
+        @Nullable final Integer maxNumConcurrentSubTasks,
+        @Nullable final Integer maxRetry,
+        @Nullable final Long taskStatusCheckPeriodMs,
+        @Nullable final Duration chatHandlerTimeout,
+        @Nullable final Integer chatHandlerNumRetries,
+        @Nullable final Integer maxNumSegmentsToMerge,
+        @Nullable final Integer totalNumMergeTasks,
+        @Nullable final Boolean logParseExceptions,
+        @Nullable final Integer maxParseExceptions,
+        @Nullable final Integer maxSavedParseExceptions,
+        @Nullable final Integer maxColumnsToMerge,
+        @Nullable final Long awaitSegmentAvailabilityTimeoutMillis,
+        @Nullable final Integer numPersistThreads
     )
     {
-      super(
-          targetPartitionSize,
-          maxRowsPerSegment,
-          appendableIndexSpec,
-          maxRowsInMemory,
-          maxBytesInMemory,
-          skipBytesInMemoryOverheadCheck,
-          maxTotalRows,
-          numShards,
-          splitHintSpec,
-          partitionsSpec,
-          indexSpec,
-          indexSpecForIntermediatePersists,
-          maxPendingPersists,
-          forceGuaranteedRollup,
-          reportParseExceptions,
-          pushTimeout,
-          segmentWriteOutMediumFactory,
-          maxNumSubTasks,
-          maxNumConcurrentSubTasks,
-          maxRetry,
-          taskStatusCheckPeriodMs,
-          chatHandlerTimeout,
-          chatHandlerNumRetries,
-          maxNumSegmentsToMerge,
-          totalNumMergeTasks,
-          logParseExceptions,
-          maxParseExceptions,
-          maxSavedParseExceptions,
-          maxColumnsToMerge,
-          awaitSegmentAvailabilityTimeoutMillis,
-          null,
-          numPersistThreads
+      this(
+          new Builder()
+              .appendableIndexSpec(appendableIndexSpec)
+              .maxRowsInMemory(maxRowsInMemory)
+              .maxBytesInMemory(maxBytesInMemory)
+              .skipBytesInMemoryOverheadCheck(skipBytesInMemoryOverheadCheck)
+              .splitHintSpec(splitHintSpec)
+              .partitionsSpec(
+                  getPartitionsSpec(
+                      Boolean.TRUE.equals(forceGuaranteedRollup),
+                      partitionsSpec,
+                      maxRowsPerSegment == null ? targetPartitionSize : maxRowsPerSegment,
+                      maxTotalRows,
+                      numShards,
+                      null
+                  )
+              )
+              .indexSpec(indexSpec)
+              .indexSpecForIntermediatePersists(indexSpecForIntermediatePersists)
+              .maxPendingPersists(maxPendingPersists)
+              .forceGuaranteedRollup(forceGuaranteedRollup)
+              .reportParseExceptions(reportParseExceptions)
+              .pushTimeout(pushTimeout)
+              .segmentWriteOutMediumFactory(segmentWriteOutMediumFactory)
+              .maxNumConcurrentSubTasks(maxNumConcurrentSubTasks == null ? maxNumSubTasks : maxNumConcurrentSubTasks)
+              .maxRetry(maxRetry)
+              .taskStatusCheckPeriodMs(taskStatusCheckPeriodMs)
+              .chatHandlerTimeout(chatHandlerTimeout)
+              .chatHandlerNumRetries(chatHandlerNumRetries)
+              .maxNumSegmentsToMerge(maxNumSegmentsToMerge)
+              .totalNumMergeTasks(totalNumMergeTasks)
+              .logParseExceptions(logParseExceptions)
+              .maxParseExceptions(maxParseExceptions)
+              .maxSavedParseExceptions(maxSavedParseExceptions)
+              .maxColumnsToMerge(maxColumnsToMerge)
+              .awaitSegmentAvailabilityTimeoutMillis(awaitSegmentAvailabilityTimeoutMillis)
+              .numPersistThreads(numPersistThreads)
       );
 
       Preconditions.checkArgument(
-          awaitSegmentAvailabilityTimeoutMillis == null || awaitSegmentAvailabilityTimeoutMillis == 0,
+          targetPartitionSize == null || maxRowsPerSegment == null,
+          "Can't use targetPartitionSize and maxRowsPerSegment together"
+      );
+      if (maxNumSubTasks != null && maxNumConcurrentSubTasks != null) {
+        throw new IAE("Can't use both maxNumSubTasks and maxNumConcurrentSubTasks. Use maxNumConcurrentSubTasks instead");
+      }
+    }
+
+    protected CompactionTuningConfig(final Builder builder)
+    {
+      super(builder);
+
+      Preconditions.checkArgument(
+          builder.awaitSegmentAvailabilityTimeoutMillis == null || builder.awaitSegmentAvailabilityTimeoutMillis == 0,
           "awaitSegmentAvailabilityTimeoutMillis is not supported for Compcation Task"
       );
     }
@@ -1999,39 +1917,45 @@ public class CompactionTask extends AbstractBatchIndexTask implements PendingSeg
      */
     public CompactionTuningConfig withPartitionsSpec(PartitionsSpec partitionsSpec)
     {
-      return new CompactionTuningConfig(
-          null,
-          null,
-          getAppendableIndexSpec(),
-          getMaxRowsInMemory(),
-          getMaxBytesInMemory(),
-          isSkipBytesInMemoryOverheadCheck(),
-          null,
-          null,
-          getSplitHintSpec(),
-          partitionsSpec,
-          getIndexSpec(),
-          getIndexSpecForIntermediatePersists(),
-          getMaxPendingPersists(),
-          isForceGuaranteedRollup(),
-          isReportParseExceptions(),
-          getPushTimeout(),
-          getSegmentWriteOutMediumFactory(),
-          null,
-          getMaxNumConcurrentSubTasks(),
-          getMaxRetry(),
-          getTaskStatusCheckPeriodMs(),
-          getChatHandlerTimeout(),
-          getChatHandlerNumRetries(),
-          getMaxNumSegmentsToMerge(),
-          getTotalNumMergeTasks(),
-          isLogParseExceptions(),
-          getMaxParseExceptions(),
-          getMaxSavedParseExceptions(),
-          getMaxColumnsToMerge(),
-          getAwaitSegmentAvailabilityTimeoutMillis(),
-          getNumPersistThreads()
-      );
+      return toBuilder().partitionsSpec(partitionsSpec).build();
+    }
+
+    public static Builder builder()
+    {
+      return new Builder();
+    }
+
+    @Override
+    public Builder toBuilder()
+    {
+      return new Builder(this);
+    }
+
+    @JsonPOJOBuilder(withPrefix = "")
+    @JsonIgnoreProperties({"rowFlushBoundary", "partitionDimensions", "publishTimeout", "maxAllowedLockCount"})
+    public static class Builder extends ParallelIndexTuningConfig.Builder<Builder>
+    {
+      public Builder()
+      {
+      }
+
+      private Builder(final CompactionTuningConfig config)
+      {
+        super(config);
+      }
+
+      private Builder(final IndexTuningConfig config)
+      {
+        super(config);
+        // The compaction constructor historically uses the default lock-count limit.
+        maxAllowedLockCount = null;
+      }
+
+      @Override
+      public CompactionTuningConfig build()
+      {
+        return new CompactionTuningConfig(this);
+      }
     }
   }
 }

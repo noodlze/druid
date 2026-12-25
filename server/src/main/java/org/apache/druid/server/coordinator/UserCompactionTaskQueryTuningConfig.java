@@ -19,10 +19,10 @@
 
 package org.apache.druid.server.coordinator;
 
-import com.fasterxml.jackson.annotation.JsonCreator;
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonProperty;
-import io.netty.util.SuppressForbidden;
+import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
+import com.fasterxml.jackson.databind.annotation.JsonPOJOBuilder;
 import org.apache.druid.client.indexing.ClientCompactionTaskQueryTuningConfig;
 import org.apache.druid.data.input.SplitHintSpec;
 import org.apache.druid.indexer.partitions.PartitionsSpec;
@@ -33,53 +33,58 @@ import org.joda.time.Duration;
 
 import javax.annotation.Nullable;
 
+@JsonDeserialize(builder = UserCompactionTaskQueryTuningConfig.JsonBuilder.class)
 public class UserCompactionTaskQueryTuningConfig extends ClientCompactionTaskQueryTuningConfig
 {
-  @JsonCreator
   public UserCompactionTaskQueryTuningConfig(
-      @JsonProperty("maxRowsInMemory") @Nullable Integer maxRowsInMemory,
-      @JsonProperty("appendableIndexSpec") @Nullable AppendableIndexSpec appendableIndexSpec,
-      @JsonProperty("maxBytesInMemory") @Nullable Long maxBytesInMemory,
-      @JsonProperty("maxTotalRows") @Deprecated @Nullable Long maxTotalRows,
-      @JsonProperty("splitHintSpec") @Nullable SplitHintSpec splitHintSpec,
-      @JsonProperty("partitionsSpec") @Nullable PartitionsSpec partitionsSpec,
-      @JsonProperty("indexSpec") @Nullable IndexSpec indexSpec,
-      @JsonProperty("indexSpecForIntermediatePersists") @Nullable IndexSpec indexSpecForIntermediatePersists,
-      @JsonProperty("maxPendingPersists") @Nullable Integer maxPendingPersists,
-      @JsonProperty("pushTimeout") @Nullable Long pushTimeout,
-      @JsonProperty("segmentWriteOutMediumFactory") @Nullable SegmentWriteOutMediumFactory segmentWriteOutMediumFactory,
-      @JsonProperty("maxNumConcurrentSubTasks") @Nullable Integer maxNumConcurrentSubTasks,
-      @JsonProperty("maxRetry") @Nullable Integer maxRetry,
-      @JsonProperty("taskStatusCheckPeriodMs") @Nullable Long taskStatusCheckPeriodMs,
-      @JsonProperty("chatHandlerTimeout") @Nullable Duration chatHandlerTimeout,
-      @JsonProperty("chatHandlerNumRetries") @Nullable Integer chatHandlerNumRetries,
-      @JsonProperty("maxNumSegmentsToMerge") @Nullable Integer maxNumSegmentsToMerge,
-      @JsonProperty("totalNumMergeTasks") @Nullable Integer totalNumMergeTasks,
-      @JsonProperty("maxColumnsToMerge") @Nullable Integer maxColumnsToMerge
+      @Nullable final Integer maxRowsInMemory,
+      @Nullable final AppendableIndexSpec appendableIndexSpec,
+      @Nullable final Long maxBytesInMemory,
+      @Deprecated @Nullable final Long maxTotalRows,
+      @Nullable final SplitHintSpec splitHintSpec,
+      @Nullable final PartitionsSpec partitionsSpec,
+      @Nullable final IndexSpec indexSpec,
+      @Nullable final IndexSpec indexSpecForIntermediatePersists,
+      @Nullable final Integer maxPendingPersists,
+      @Nullable final Long pushTimeout,
+      @Nullable final SegmentWriteOutMediumFactory segmentWriteOutMediumFactory,
+      @Nullable final Integer maxNumConcurrentSubTasks,
+      @Nullable final Integer maxRetry,
+      @Nullable final Long taskStatusCheckPeriodMs,
+      @Nullable final Duration chatHandlerTimeout,
+      @Nullable final Integer chatHandlerNumRetries,
+      @Nullable final Integer maxNumSegmentsToMerge,
+      @Nullable final Integer totalNumMergeTasks,
+      @Nullable final Integer maxColumnsToMerge
   )
   {
-    super(
-        null,
-        appendableIndexSpec,
-        maxRowsInMemory,
-        maxBytesInMemory,
-        maxTotalRows,
-        splitHintSpec,
-        partitionsSpec,
-        indexSpec,
-        indexSpecForIntermediatePersists,
-        maxPendingPersists,
-        pushTimeout,
-        segmentWriteOutMediumFactory,
-        maxNumConcurrentSubTasks,
-        maxRetry,
-        taskStatusCheckPeriodMs,
-        chatHandlerTimeout,
-        chatHandlerNumRetries,
-        maxNumSegmentsToMerge,
-        totalNumMergeTasks,
-        maxColumnsToMerge
+    this(
+        new Builder()
+            .maxRowsInMemory(maxRowsInMemory)
+            .appendableIndexSpec(appendableIndexSpec)
+            .maxBytesInMemory(maxBytesInMemory)
+            .maxTotalRows(maxTotalRows)
+            .splitHintSpec(splitHintSpec)
+            .partitionsSpec(partitionsSpec)
+            .indexSpec(indexSpec)
+            .indexSpecForIntermediatePersists(indexSpecForIntermediatePersists)
+            .maxPendingPersists(maxPendingPersists)
+            .pushTimeout(pushTimeout)
+            .segmentWriteOutMediumFactory(segmentWriteOutMediumFactory)
+            .maxNumConcurrentSubTasks(maxNumConcurrentSubTasks)
+            .maxRetry(maxRetry)
+            .taskStatusCheckPeriodMs(taskStatusCheckPeriodMs)
+            .chatHandlerTimeout(chatHandlerTimeout)
+            .chatHandlerNumRetries(chatHandlerNumRetries)
+            .maxNumSegmentsToMerge(maxNumSegmentsToMerge)
+            .totalNumMergeTasks(totalNumMergeTasks)
+            .maxColumnsToMerge(maxColumnsToMerge)
     );
+  }
+
+  protected UserCompactionTaskQueryTuningConfig(final Builder builder)
+  {
+    super(builder);
   }
 
   @Override
@@ -90,29 +95,10 @@ public class UserCompactionTaskQueryTuningConfig extends ClientCompactionTaskQue
     throw new UnsupportedOperationException();
   }
 
-  @SuppressForbidden(reason = "ClientCompactionTaskQueryTuningConfig#getMaxTotalRows")
+  @Override
   public Builder toBuilder()
   {
-    return new Builder()
-        .maxRowsInMemory(getMaxRowsInMemory())
-        .appendableIndexSpec(getAppendableIndexSpec())
-        .maxBytesInMemory(getMaxBytesInMemory())
-        .maxTotalRows(getMaxTotalRows())
-        .splitHintSpec(getSplitHintSpec())
-        .partitionsSpec(getPartitionsSpec())
-        .indexSpec(getIndexSpec())
-        .indexSpecForIntermediatePersists(getIndexSpecForIntermediatePersists())
-        .maxPendingPersists(getMaxPendingPersists())
-        .pushTimeout(getPushTimeout())
-        .segmentWriteOutMediumFactory(getSegmentWriteOutMediumFactory())
-        .maxNumConcurrentSubTasks(getMaxNumConcurrentSubTasks())
-        .maxRetry(getMaxRetry())
-        .taskStatusCheckPeriodMs(getTaskStatusCheckPeriodMs())
-        .chatHandlerTimeout(getChatHandlerTimeout())
-        .chatHandlerNumRetries(getChatHandlerNumRetries())
-        .maxNumSegmentsToMerge(getMaxNumSegmentsToMerge())
-        .totalNumMergeTasks(getTotalNumMergeTasks())
-        .maxColumnsToMerge(getMaxColumnsToMerge());
+    return new Builder(this);
   }
 
   public static Builder builder()
@@ -120,165 +106,146 @@ public class UserCompactionTaskQueryTuningConfig extends ClientCompactionTaskQue
     return new Builder();
   }
 
-  public static class Builder
+  public static class Builder extends ClientCompactionTaskQueryTuningConfig.Builder<Builder>
   {
-    private Integer maxRowsInMemory;
-    private AppendableIndexSpec appendableIndexSpec;
-    private Long maxBytesInMemory;
-    private Long maxTotalRows;
-    private SplitHintSpec splitHintSpec;
-    private PartitionsSpec partitionsSpec;
-    private IndexSpec indexSpec;
-    private IndexSpec indexSpecForIntermediatePersists;
-    private Integer maxPendingPersists;
-    private Long pushTimeout;
-    private SegmentWriteOutMediumFactory segmentWriteOutMediumFactory;
-    private Integer maxNumConcurrentSubTasks;
-    private Integer maxRetry;
-    private Long taskStatusCheckPeriodMs;
-    private Duration chatHandlerTimeout;
-    private Integer chatHandlerNumRetries;
-    private Integer maxNumSegmentsToMerge;
-    private Integer totalNumMergeTasks;
-    private Integer maxColumnsToMerge;
-
-    public Builder maxRowsInMemory(Integer maxRowsInMemory)
+    public Builder()
     {
-      this.maxRowsInMemory = maxRowsInMemory;
+    }
+
+    private Builder(final UserCompactionTaskQueryTuningConfig config)
+    {
+      super(config);
+    }
+
+    public Builder maxTotalRows(@Nullable final Long value)
+    {
+      legacyMaxTotalRows = value;
       return this;
     }
 
-    public Builder appendableIndexSpec(AppendableIndexSpec appendableIndexSpec)
+    // Keep the existing builder method descriptors for already compiled Java callers.
+    @Override
+    public Builder appendableIndexSpec(@Nullable final AppendableIndexSpec value)
     {
-      this.appendableIndexSpec = appendableIndexSpec;
-      return this;
+      return super.appendableIndexSpec(value);
     }
 
-    public Builder maxBytesInMemory(Long maxBytesInMemory)
+    @Override
+    public Builder maxRowsInMemory(@Nullable final Integer value)
     {
-      this.maxBytesInMemory = maxBytesInMemory;
-      return this;
+      return super.maxRowsInMemory(value);
     }
 
-    public Builder maxTotalRows(Long maxTotalRows)
+    @Override
+    public Builder maxBytesInMemory(@Nullable final Long value)
     {
-      this.maxTotalRows = maxTotalRows;
-      return this;
+      return super.maxBytesInMemory(value);
     }
 
-    public Builder splitHintSpec(SplitHintSpec splitHintSpec)
+    @Override
+    public Builder splitHintSpec(@Nullable final SplitHintSpec value)
     {
-      this.splitHintSpec = splitHintSpec;
-      return this;
+      return super.splitHintSpec(value);
     }
 
-    public Builder partitionsSpec(PartitionsSpec partitionsSpec)
+    @Override
+    public Builder partitionsSpec(@Nullable final PartitionsSpec value)
     {
-      this.partitionsSpec = partitionsSpec;
-      return this;
+      return super.partitionsSpec(value);
     }
 
-    public Builder indexSpec(IndexSpec indexSpec)
+    @Override
+    public Builder indexSpec(@Nullable final IndexSpec value)
     {
-      this.indexSpec = indexSpec;
-      return this;
+      return super.indexSpec(value);
     }
 
-    public Builder indexSpecForIntermediatePersists(IndexSpec indexSpecForIntermediatePersists)
+    @Override
+    public Builder indexSpecForIntermediatePersists(@Nullable final IndexSpec value)
     {
-      this.indexSpecForIntermediatePersists = indexSpecForIntermediatePersists;
-      return this;
+      return super.indexSpecForIntermediatePersists(value);
     }
 
-    public Builder maxPendingPersists(Integer maxPendingPersists)
+    @Override
+    public Builder maxPendingPersists(@Nullable final Integer value)
     {
-      this.maxPendingPersists = maxPendingPersists;
-      return this;
+      return super.maxPendingPersists(value);
     }
 
-    public Builder pushTimeout(Long pushTimeout)
+    @Override
+    public Builder pushTimeout(@Nullable final Long value)
     {
-      this.pushTimeout = pushTimeout;
-      return this;
+      return super.pushTimeout(value);
     }
 
-    public Builder segmentWriteOutMediumFactory(SegmentWriteOutMediumFactory segmentWriteOutMediumFactory)
+    @Override
+    public Builder segmentWriteOutMediumFactory(@Nullable final SegmentWriteOutMediumFactory value)
     {
-      this.segmentWriteOutMediumFactory = segmentWriteOutMediumFactory;
-      return this;
+      return super.segmentWriteOutMediumFactory(value);
     }
 
-    public Builder maxNumConcurrentSubTasks(Integer maxNumConcurrentSubTasks)
+    @Override
+    public Builder maxNumConcurrentSubTasks(@Nullable final Integer value)
     {
-      this.maxNumConcurrentSubTasks = maxNumConcurrentSubTasks;
-      return this;
+      return super.maxNumConcurrentSubTasks(value);
     }
 
-    public Builder maxRetry(Integer maxRetry)
+    @Override
+    public Builder maxRetry(@Nullable final Integer value)
     {
-      this.maxRetry = maxRetry;
-      return this;
+      return super.maxRetry(value);
     }
 
-    public Builder taskStatusCheckPeriodMs(Long taskStatusCheckPeriodMs)
+    @Override
+    public Builder taskStatusCheckPeriodMs(@Nullable final Long value)
     {
-      this.taskStatusCheckPeriodMs = taskStatusCheckPeriodMs;
-      return this;
+      return super.taskStatusCheckPeriodMs(value);
     }
 
-    public Builder chatHandlerTimeout(Duration chatHandlerTimeout)
+    @Override
+    public Builder chatHandlerTimeout(@Nullable final Duration value)
     {
-      this.chatHandlerTimeout = chatHandlerTimeout;
-      return this;
+      return super.chatHandlerTimeout(value);
     }
 
-    public Builder chatHandlerNumRetries(Integer chatHandlerNumRetries)
+    @Override
+    public Builder chatHandlerNumRetries(@Nullable final Integer value)
     {
-      this.chatHandlerNumRetries = chatHandlerNumRetries;
-      return this;
+      return super.chatHandlerNumRetries(value);
     }
 
-    public Builder maxNumSegmentsToMerge(Integer maxNumSegmentsToMerge)
+    @Override
+    public Builder maxNumSegmentsToMerge(@Nullable final Integer value)
     {
-      this.maxNumSegmentsToMerge = maxNumSegmentsToMerge;
-      return this;
+      return super.maxNumSegmentsToMerge(value);
     }
 
-    public Builder totalNumMergeTasks(Integer totalNumMergeTasks)
+    @Override
+    public Builder totalNumMergeTasks(@Nullable final Integer value)
     {
-      this.totalNumMergeTasks = totalNumMergeTasks;
-      return this;
+      return super.totalNumMergeTasks(value);
     }
 
-    public Builder maxColumnsToMerge(Integer maxColumnsToMerge)
+    @Override
+    public Builder maxColumnsToMerge(@Nullable final Integer value)
     {
-      this.maxColumnsToMerge = maxColumnsToMerge;
-      return this;
+      return super.maxColumnsToMerge(value);
     }
 
+    @Override
     public UserCompactionTaskQueryTuningConfig build()
     {
-      return new UserCompactionTaskQueryTuningConfig(
-          maxRowsInMemory,
-          appendableIndexSpec,
-          maxBytesInMemory,
-          maxTotalRows,
-          splitHintSpec,
-          partitionsSpec,
-          indexSpec,
-          indexSpecForIntermediatePersists,
-          maxPendingPersists,
-          pushTimeout,
-          segmentWriteOutMediumFactory,
-          maxNumConcurrentSubTasks,
-          maxRetry,
-          taskStatusCheckPeriodMs,
-          chatHandlerTimeout,
-          chatHandlerNumRetries,
-          maxNumSegmentsToMerge,
-          totalNumMergeTasks,
-          maxColumnsToMerge
-      );
+      return new UserCompactionTaskQueryTuningConfig(this);
+    }
+  }
+
+  @JsonPOJOBuilder(withPrefix = "")
+  static class JsonBuilder extends Builder
+  {
+    @JsonProperty("maxTotalRows")
+    private void readMaxTotalRows(@Nullable final Long value)
+    {
+      maxTotalRows(value);
     }
   }
 }

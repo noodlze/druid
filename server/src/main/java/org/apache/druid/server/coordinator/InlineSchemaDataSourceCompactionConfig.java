@@ -19,9 +19,10 @@
 
 package org.apache.druid.server.coordinator;
 
-import com.fasterxml.jackson.annotation.JsonCreator;
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonProperty;
+import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
+import com.fasterxml.jackson.databind.annotation.JsonPOJOBuilder;
 import com.google.common.base.Preconditions;
 import io.netty.util.SuppressForbidden;
 import org.apache.druid.client.indexing.ClientCompactionRunnerInfo;
@@ -40,11 +41,13 @@ import org.joda.time.Interval;
 import org.joda.time.Period;
 
 import javax.annotation.Nullable;
+
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 
+@JsonDeserialize(builder = InlineSchemaDataSourceCompactionConfig.Builder.class)
 public class InlineSchemaDataSourceCompactionConfig implements DataSourceCompactionConfig
 {
   private final String dataSource;
@@ -91,49 +94,70 @@ public class InlineSchemaDataSourceCompactionConfig implements DataSourceCompact
   @Nullable
   private final CompactionEngine engine;
 
-  @JsonCreator
   public InlineSchemaDataSourceCompactionConfig(
-      @JsonProperty("dataSource") String dataSource,
-      @JsonProperty("taskPriority") @Nullable Integer taskPriority,
-      @JsonProperty("inputSegmentSizeBytes") @Nullable Long inputSegmentSizeBytes,
-      @JsonProperty("maxRowsPerSegment") @Deprecated @Nullable Integer maxRowsPerSegment,
-      @JsonProperty("skipOffsetFromLatest") @Nullable Period skipOffsetFromLatest,
-      @JsonProperty("skipIntervals") @Nullable List<Interval> skipIntervals,
-      @JsonProperty("tuningConfig") @Nullable UserCompactionTaskQueryTuningConfig tuningConfig,
-      @JsonProperty("granularitySpec") @Nullable UserCompactionTaskGranularityConfig granularitySpec,
-      @JsonProperty("dimensionsSpec") @Nullable UserCompactionTaskDimensionsConfig dimensionsSpec,
-      @JsonProperty("metricsSpec") @Nullable AggregatorFactory[] metricsSpec,
-      @JsonProperty("transformSpec") @Nullable CompactionTransformSpec transformSpec,
-      @JsonProperty("baseTable") @Nullable BaseTableProjectionSpec baseTable,
-      @JsonProperty("projections") @Nullable List<AggregateProjectionSpec> projections,
-      @JsonProperty("ioConfig") @Nullable UserCompactionTaskIOConfig ioConfig,
-      @JsonProperty("engine") @Nullable CompactionEngine engine,
-      @JsonProperty("taskContext") @Nullable Map<String, Object> taskContext
+      final String dataSource,
+      @Nullable final Integer taskPriority,
+      @Nullable final Long inputSegmentSizeBytes,
+      @Deprecated @Nullable final Integer maxRowsPerSegment,
+      @Nullable final Period skipOffsetFromLatest,
+      @Nullable final List<Interval> skipIntervals,
+      @Nullable final UserCompactionTaskQueryTuningConfig tuningConfig,
+      @Nullable final UserCompactionTaskGranularityConfig granularitySpec,
+      @Nullable final UserCompactionTaskDimensionsConfig dimensionsSpec,
+      @Nullable final AggregatorFactory[] metricsSpec,
+      @Nullable final CompactionTransformSpec transformSpec,
+      @Nullable final BaseTableProjectionSpec baseTable,
+      @Nullable final List<AggregateProjectionSpec> projections,
+      @Nullable final UserCompactionTaskIOConfig ioConfig,
+      @Nullable final CompactionEngine engine,
+      @Nullable final Map<String, Object> taskContext
   )
   {
-    this.dataSource = Preconditions.checkNotNull(dataSource, "dataSource");
-    this.taskPriority = taskPriority == null
+    this(
+        new Builder(maxRowsPerSegment)
+            .forDataSource(dataSource)
+            .withTaskPriority(taskPriority)
+            .withInputSegmentSizeBytes(inputSegmentSizeBytes)
+            .withSkipOffsetFromLatest(skipOffsetFromLatest)
+            .withSkipIntervals(skipIntervals)
+            .withTuningConfig(tuningConfig)
+            .withGranularitySpec(granularitySpec)
+            .withDimensionsSpec(dimensionsSpec)
+            .withMetricsSpec(metricsSpec)
+            .withTransformSpec(transformSpec)
+            .withBaseTable(baseTable)
+            .withProjections(projections)
+            .withIoConfig(ioConfig)
+            .withEngine(engine)
+            .withTaskContext(taskContext)
+    );
+  }
+
+  private InlineSchemaDataSourceCompactionConfig(final Builder builder)
+  {
+    this.dataSource = Preconditions.checkNotNull(builder.dataSource, "dataSource");
+    this.taskPriority = builder.taskPriority == null
                         ? DEFAULT_COMPACTION_TASK_PRIORITY
-                        : taskPriority;
-    this.inputSegmentSizeBytes = inputSegmentSizeBytes == null
+                        : builder.taskPriority;
+    this.inputSegmentSizeBytes = builder.inputSegmentSizeBytes == null
                                  ? DEFAULT_INPUT_SEGMENT_SIZE_BYTES
-                                 : inputSegmentSizeBytes;
-    this.maxRowsPerSegment = maxRowsPerSegment;
-    this.skipOffsetFromLatest = skipOffsetFromLatest == null ? DEFAULT_SKIP_OFFSET_FROM_LATEST : skipOffsetFromLatest;
-    this.skipIntervals = Configs.valueOrDefault(skipIntervals, List.of());
-    this.tuningConfig = tuningConfig;
-    final ConvertedTuningConfig converted = convertLegacyPartitionsSpec(maxRowsPerSegment, tuningConfig);
+                                 : builder.inputSegmentSizeBytes;
+    this.maxRowsPerSegment = builder.maxRowsPerSegment;
+    this.skipOffsetFromLatest = builder.skipOffsetFromLatest == null ? DEFAULT_SKIP_OFFSET_FROM_LATEST : builder.skipOffsetFromLatest;
+    this.skipIntervals = Configs.valueOrDefault(builder.skipIntervals, List.of());
+    this.tuningConfig = builder.tuningConfig;
+    final ConvertedTuningConfig converted = convertLegacyPartitionsSpec(builder.maxRowsPerSegment, builder.tuningConfig);
     this.effectiveTuningConfig = converted.tuningConfig();
     this.partitionsSpecConversionError = converted.error();
-    this.ioConfig = ioConfig;
-    this.granularitySpec = granularitySpec;
-    this.metricsSpec = metricsSpec;
-    this.dimensionsSpec = dimensionsSpec;
-    this.transformSpec = transformSpec;
-    this.projections = projections;
-    this.baseTable = baseTable;
-    this.taskContext = taskContext;
-    this.engine = engine;
+    this.ioConfig = builder.ioConfig;
+    this.granularitySpec = builder.granularitySpec;
+    this.metricsSpec = builder.metricsSpec;
+    this.dimensionsSpec = builder.dimensionsSpec;
+    this.transformSpec = builder.transformSpec;
+    this.projections = builder.projections;
+    this.baseTable = builder.baseTable;
+    this.taskContext = builder.taskContext;
+    this.engine = builder.engine;
   }
 
   private static ConvertedTuningConfig convertLegacyPartitionsSpec(
@@ -407,45 +431,54 @@ public class InlineSchemaDataSourceCompactionConfig implements DataSourceCompact
         .withTaskContext(this.taskContext);
   }
 
+  @JsonPOJOBuilder
   public static class Builder
   {
+    @JsonProperty("dataSource")
     private String dataSource;
+    @JsonProperty("taskPriority")
     private Integer taskPriority;
+    @JsonProperty("inputSegmentSizeBytes")
     private Long inputSegmentSizeBytes;
+    @JsonProperty("maxRowsPerSegment")
     private Integer maxRowsPerSegment;
+    @JsonProperty("skipOffsetFromLatest")
     private Period skipOffsetFromLatest;
+    @JsonProperty("skipIntervals")
     private List<Interval> skipIntervals;
+    @JsonProperty("tuningConfig")
     private UserCompactionTaskQueryTuningConfig tuningConfig;
+    @JsonProperty("granularitySpec")
     private UserCompactionTaskGranularityConfig granularitySpec;
+    @JsonProperty("dimensionsSpec")
     private UserCompactionTaskDimensionsConfig dimensionsSpec;
+    @JsonProperty("metricsSpec")
     private AggregatorFactory[] metricsSpec;
+    @JsonProperty("transformSpec")
     private CompactionTransformSpec transformSpec;
+    @JsonProperty("projections")
     private List<AggregateProjectionSpec> projections;
+    @JsonProperty("baseTable")
     private BaseTableProjectionSpec baseTable;
+    @JsonProperty("ioConfig")
     private UserCompactionTaskIOConfig ioConfig;
+    @JsonProperty("engine")
     private CompactionEngine engine;
+    @JsonProperty("taskContext")
     private Map<String, Object> taskContext;
+
+    public Builder()
+    {
+    }
+
+    private Builder(@Nullable final Integer maxRowsPerSegment)
+    {
+      this.maxRowsPerSegment = maxRowsPerSegment;
+    }
 
     public InlineSchemaDataSourceCompactionConfig build()
     {
-      return new InlineSchemaDataSourceCompactionConfig(
-          dataSource,
-          taskPriority,
-          inputSegmentSizeBytes,
-          maxRowsPerSegment,
-          skipOffsetFromLatest,
-          skipIntervals,
-          tuningConfig,
-          granularitySpec,
-          dimensionsSpec,
-          metricsSpec,
-          transformSpec,
-          baseTable,
-          projections,
-          ioConfig,
-          engine,
-          taskContext
-      );
+      return new InlineSchemaDataSourceCompactionConfig(this);
     }
 
     public Builder forDataSource(String dataSource)
